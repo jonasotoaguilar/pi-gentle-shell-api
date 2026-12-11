@@ -8,8 +8,8 @@ import {
 	readContributionReport,
 	readContributions,
 	setContributionReporter,
-} from "../src/contract.ts";
-import type { Contribution, ContributionReport, PluginPaletteCommand, PluginRow } from "../src/contract.ts";
+} from "../src/reader.ts";
+import type { Contribution, ContributionReport, PluginPaletteCommand, PluginRow } from "../src/reader.ts";
 
 const noop = (): void => {};
 

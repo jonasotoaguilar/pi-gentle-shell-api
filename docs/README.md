@@ -23,7 +23,7 @@ runtime dependency on it.
 | --- | --- | --- |
 | [0001](adr/0001-devdependency-inlined-at-build.md) | accepted | A devDependency inlined at build, not a copy and not a runtime dependency. |
 | [0002](adr/0002-collision-rules-from-b-over-a.md) | accepted | Encode PR #3248's collision rules and forward to the host's own seams. |
-| [0003](adr/0003-leaf-entry-and-reader-entry.md) | proposed | A leaf plugin entry and a separate `./reader` entry; the host owns file I/O. |
+| [0003](adr/0003-leaf-entry-and-reader-entry.md) | accepted | A leaf plugin entry and a separate `./reader` entry; the plugin entry carries only the box adoption `contribute()` needs. |
 | [0004](adr/0004-state-only-in-symbol-for-slots.md) | accepted | Shared state only in `Symbol.for` slots, read at use time. |
 | [0005](adr/0005-owner-triggered-oidc-release.md) | accepted | Releases by npm Trusted Publishing, cut only when the owner asks. |
 

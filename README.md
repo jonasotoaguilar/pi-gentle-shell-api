@@ -32,7 +32,23 @@ contribute({
 });
 ```
 
-> Illustrative: the final API is settled by tasks T2 and T3 of the feature document.
+```ts
+// in the host extension (dependency: pi-shell-contract)
+import { guard, readContributions } from "pi-shell-contract/reader";
+
+for (const entry of readContributions({ order: ["my-plugin"] })) {
+  for (const row of entry.rows ?? []) {
+    // A throwing or rejecting plugin callback degrades to the fallback instead.
+    const label = guard(() => (typeof row.label === "function" ? row.label() : row.label), "", (error) => log(error));
+    registerRow({ category: row.category, label, action: row.action });
+  }
+}
+```
+
+The plugin imports `.` and gets a leaf: types, `CONTRACT_VERSION`, `CONTRIBUTIONS` and
+`contribute()`, with no reader and no `node:` module inlined. The host imports `./reader` and
+gets `contributionSlot`, `readContributions`, `readContributionReport`,
+`setContributionReporter` and `guard`. The box is still the only meeting point.
 
 - A second plugin that registers the same id is **refused**; the first one wins and
   the refusal is reported (`duplicate-id`).
