@@ -4,7 +4,8 @@
 // orders the result by the owner's declared order, and wraps plugin callbacks
 // with `guard`. The box and its first-wins `set` wrapper live in `slot.ts`; this
 // module reaches them through `contributionSlot()` and re-exports it, so a host
-// needs one import.
+// needs one import. The `plugins.json` parser is re-exported too, so the same
+// import gives a host the order it passes to `readContributions()`.
 
 import { CONTRACT_VERSION, contributionSlot, stateOf } from "./slot.ts";
 import type {
@@ -22,6 +23,7 @@ import type {
 } from "./types.ts";
 
 export { CONTRACT_VERSION, CONTRIBUTIONS, contributionSlot } from "./slot.ts";
+export * from "./order.ts";
 export type * from "./types.ts";
 
 /** Set the audit sink. `undefined` restores silence, which is the test default. */

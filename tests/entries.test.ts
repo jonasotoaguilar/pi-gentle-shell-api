@@ -82,12 +82,15 @@ test("the plugin entry exports exactly the write side", () => {
 	assert.deepEqual(Object.keys(pluginEntry).sort(), ["CONTRACT_VERSION", "CONTRIBUTIONS", "contribute"]);
 });
 
-test("the reader entry exports the read side, the slot and the contract constants", () => {
+test("the reader entry exports the read side, the slot, the contract constants and the order parser", () => {
 	assert.deepEqual(Object.keys(readerEntry).sort(), [
 		"CONTRACT_VERSION",
 		"CONTRIBUTIONS",
+		"PLUGINS_SCHEMA",
 		"contributionSlot",
 		"guard",
+		"parsePluginOrderFile",
+		"parsePluginOrderText",
 		"readContributionReport",
 		"readContributions",
 		"setContributionReporter",

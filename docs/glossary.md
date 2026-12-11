@@ -16,7 +16,7 @@ status: draft
 | **Box** | The `Map<string, Contribution>` stored on `globalThis` under `Symbol.for("gentle-pi.contributions/v1")`. The only place two module instances meet. |
 | **Contribution** | One plugin's payload: `id`, `owner`, `contract`, and any of `rows`, `sidebar`, `palette`, `header`. |
 | **Contract version** | The integer `1` in `Contribution.contract`. Anything else is skipped as `incompatible-contract`. |
-| **Declared order** | The owner list in `plugins.json`, schema `gentle-pi.plugins/v1`. Owners are placed first, in that order. |
+| **Declared order** | The owner list in `plugins.json`, schema `gentle-pi.plugins/v1`. Owners are placed first, in that order. The package parses it purely (`parsePluginOrderText`, `parsePluginOrderFile`, reasons `none`, `not-json`, `wrong-schema`, `wrong-shape`); the host reads the file. |
 | **Devdependency, inlined** | The consuming plugin lists this package in `devDependencies`; its build copies the code into `dist/`; the published package declares no dependency on it. |
 | **Forwarder** | Code that takes accepted contributions and registers them through the seams the installed host exposes itself (`lib/shell-sidebar.ts`: the sidebar rail map and the customize row providers), so the host shows them. |
 | **Guard** | The wrapper that turns a throwing or rejecting plugin callback into a fallback value plus a report. |

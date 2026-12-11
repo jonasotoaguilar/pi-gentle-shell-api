@@ -48,6 +48,12 @@ sequenceDiagram
     Note over Host,Reader: A missing or malformed file means insertion order, no exception, no rewrite
 ```
 
+Code: `src/order.ts:parsePluginOrderText`, re-exported from `./reader`.
+`parsePluginOrderFile(raw)` returns only the `order` part, `undefined` when the text is
+rejected. The text always arrives from the host, which owns `node:fs` and the config home; the
+package never reads the file, so a missing or unreadable one is a host-side outcome with no
+reason of its own here. The reasons are `none`, `not-json`, `wrong-schema` and `wrong-shape`.
+
 ## A plugin callback throws
 
 ```mermaid
