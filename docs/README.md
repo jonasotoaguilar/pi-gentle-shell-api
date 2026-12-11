@@ -1,0 +1,47 @@
+# pi-shell-contract — documentation
+
+`pi-shell-contract` is the contribution protocol Gentle Shell plugins use to add
+rows, sidebar sections, palette commands and header rows without colliding. It is
+consumed as a devDependency and inlined at build, so what a plugin publishes has no
+runtime dependency on it.
+
+## Start here
+
+- [Product requirements](prd.md)
+- [Glossary](glossary.md)
+- [System context](architecture/c4-context.md) → [Containers](architecture/c4-containers.md)
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| [contribution-contract](features/contribution-contract/README.md) | The box, the ids, the refusal codes, the declared order and the forwarder to the host's seams. |
+
+## Decisions
+
+| ADR | Status | Decision |
+| --- | --- | --- |
+| [0001](adr/0001-devdependency-inlined-at-build.md) | accepted | A devDependency inlined at build, not a copy and not a runtime dependency. |
+| [0002](adr/0002-collision-rules-from-b-over-a.md) | accepted | Encode PR #3248's collision rules and forward to the host's own seams. |
+| [0003](adr/0003-leaf-entry-and-reader-entry.md) | proposed | A leaf plugin entry and a separate `./reader` entry; the host owns file I/O. |
+| [0004](adr/0004-state-only-in-symbol-for-slots.md) | accepted | Shared state only in `Symbol.for` slots, read at use time. |
+| [0005](adr/0005-owner-triggered-oidc-release.md) | accepted | Releases by npm Trusted Publishing, cut only when the owner asks. |
+
+## Operations
+
+[Release](operations/release.md)
+
+## Not written yet
+
+`operations/local-setup.md`, `operations/config.md` and `operations/errors.md` wait for
+`package.json` and `src/` (tasks T1 to T3); writing them now would describe code that
+does not exist. The skill's security documents are out of scope: the package has no
+network, no storage and no authentication surface (see [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md)
+and spec S10).
+
+## Keeping this current
+
+Every document lists the code it describes (`sources`) and the commit it was last
+checked at (`verified`). Run `/skill:architecture-docs check` to see what changed
+since, and `/skill:architecture-docs update` to bring it up to date. Spec S12 requires
+docs to move in the same PR as the code.
