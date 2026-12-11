@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Release preflight: the tag, package.json, the repository field and the
+# artifact agree, and CI is green on the exact commit. Runs before anything is
+# published. Reads RELEASE_TAG, RELEASE_COMMIT, RELEASE_REPOSITORY, GH_TOKEN.
+set -euo pipefail
+
+: "${RELEASE_TAG:?RELEASE_TAG is required}"
+: "${RELEASE_COMMIT:?RELEASE_COMMIT is required}"
+: "${RELEASE_REPOSITORY:?RELEASE_REPOSITORY is required}"
+
+fail() { echo "::error::$*"; exit 1; }
+
+[[ "$RELEASE_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || fail "tag '$RELEASE_TAG' is not vX.Y.Z"
+tag_version="${BASH_REMATCH[1]}"
+
+version=$(node -p "require('./package.json').version")
+[[ "$version" == "$tag_version" ]] || fail "package.json version $version does not match tag $RELEASE_TAG"
+
+repo_url=$(node -p "const r=require('./package.json').repository; typeof r==='string'?r:(r&&r.url)||''")
+# Provenance binds to the public repository, matched case-sensitively.
+[[ "$repo_url" == *"$RELEASE_REPOSITORY"* ]] || fail "package.json repository '$repo_url' does not name $RELEASE_REPOSITORY"
+
+[[ "$(node -p "require('./package.json').license || ''")" != "" ]] || fail "package.json has no license"
+
+# The published dependencies must stay empty: the package is inlined, never resolved.
+deps=$(node -p "Object.keys(require('./package.json').dependencies || {}).length")
+[[ "$deps" == "0" ]] || fail "package.json declares $deps runtime dependencies; this package ships none"
+
+npm ci
+npm run typecheck
+npm run build
+npm test
+
+# The tarball must carry dist and nothing from reference/ or odd/.
+listing=$(npm pack --dry-run --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const f=JSON.parse(s)[0].files.map(x=>x.path);console.log(f.join('\n'))})")
+grep -q '^dist/' <<<"$listing" || fail "npm pack lists no dist/ files"
+if grep -E '^(reference|odd|docs|tests|scripts)/' <<<"$listing"; then fail "npm pack ships a path that must stay out of the tarball"; fi
+
+# CI must be green on this exact commit.
+conclusion=$(gh run list --repo "$RELEASE_REPOSITORY" --workflow ci.yml --commit "$RELEASE_COMMIT" --json conclusion --jq '[.[].conclusion] | if length==0 then "none" elif all(.=="success") then "success" else "not-green" end')
+[[ "$conclusion" == "success" ]] || fail "CI is '$conclusion' on $RELEASE_COMMIT"
+
+echo "::notice::preflight ok for $RELEASE_TAG at $RELEASE_COMMIT"
