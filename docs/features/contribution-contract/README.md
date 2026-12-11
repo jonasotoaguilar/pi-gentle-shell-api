@@ -103,6 +103,10 @@ belongs here as a plain interface (O1, 2026-12-11).
 - **The host's seam must stay additive.** The protocol refuses a repeated id; the
   forwarder never replaces a value the box already kept, so a host seam's own replace
   behaviour is never reached by a refused contribution.
+- **The inlining claim is proven on the tarball.** `tests/packed-artifact.test.ts` (T7)
+  packs the package, installs it into two scratch plugin projects, bundles both with
+  esbuild, and asserts that no bare `pi-shell-contract` or `node:` specifier survives and
+  that the two inlined copies share one box.
 
 ## Files
 

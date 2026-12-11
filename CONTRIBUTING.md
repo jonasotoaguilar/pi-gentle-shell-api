@@ -12,6 +12,9 @@ npm ci
 npm run typecheck && npm run build && npm test && npm run pack:check
 ```
 
+`npm test` builds first (`pretest` runs `npm run build`), because the packed-artifact
+test needs a fresh `dist/`; running `npm run build` yourself is still fine.
+
 Node `>=22.18.0` is required: the tests run TypeScript directly through Node's native type stripping.
 
 ## Ground rules
