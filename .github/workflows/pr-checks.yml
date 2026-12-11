@@ -1,0 +1,40 @@
+name: PR checks
+
+# Cheap, dependency-free checks on the pull request itself: the branch name and
+# the title follow the repository conventions. No action is used and no code from
+# the PR is executed. Event data goes through env, never into the script text.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventions:
+    name: Branch name and PR title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)/[a-z0-9._-]+$ ]]; then
+            echo "::error::branch '$HEAD_REF' must match type/description (lowercase a-z0-9._-)"
+            exit 1
+          fi
+
+      - name: Check PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ ! "$PR_TITLE" =~ ^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([a-z0-9._-]+\))?!?:\ .+ ]]; then
+            echo "::error::title '$PR_TITLE' must be a Conventional Commit, e.g. 'feat: add the forwarder'"
+            exit 1
+          fi
