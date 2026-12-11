@@ -6,9 +6,11 @@ published plugin keeps `dependencies: {}`. Several plugins can then add rows and
 sidebar sections to Gentle Shell's customize panel and sidebar without colliding
 with each other, because they all speak the same contract.
 
-> **Status: pre-implementation.** This repository holds the design, the frozen
-> reference code and the release wiring. The package itself (`src/`, `package.json`)
-> is written test-first from [`odd/tasks/shell-contract-package.md`](odd/tasks/shell-contract-package.md).
+> **Status: implemented, unreleased (`0.0.0`).** The contract, the reader, the
+> order parser and the forwarder are built and tested. **No installed Gentle Shell
+> reads the box or implements the forwarder's seams yet**, so a plugin's contribution
+> only appears once a host does; see [Host integration](#host-integration).
+> The work is tracked in [`odd/tasks/shell-contract-package.md`](odd/tasks/shell-contract-package.md).
 
 ## Why a package and not a copy
 
