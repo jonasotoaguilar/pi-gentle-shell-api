@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - odd/tasks/shell-contract-package.md
   - reference/**
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 

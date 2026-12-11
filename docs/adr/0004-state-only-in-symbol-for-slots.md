@@ -3,7 +3,7 @@ title: 0004 — State only in Symbol.for slots, read at use time
 owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 

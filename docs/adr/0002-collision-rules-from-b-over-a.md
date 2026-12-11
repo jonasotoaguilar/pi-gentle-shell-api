@@ -3,7 +3,7 @@ title: 0002 — PR #3248's collision rules plus a forwarder to the host's seams
 owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 

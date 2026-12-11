@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 

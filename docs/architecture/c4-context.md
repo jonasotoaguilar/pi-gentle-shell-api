@@ -3,7 +3,7 @@ title: System context (C4 level 1)
 owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 

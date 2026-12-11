@@ -3,7 +3,7 @@ title: 0001 — A devDependency inlined at build
 owner: jonasotoaguilar
 sources:
   - odd/tasks/shell-contract-package.md
-verified: 2fa5461
+verified: 6cbf5bb
 status: draft
 ---
 
