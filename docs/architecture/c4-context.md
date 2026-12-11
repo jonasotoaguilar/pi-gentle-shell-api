@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/forward.ts
-verified: 6cbf5bb
+verified: 54cfaf2
 status: draft
 ---
 
