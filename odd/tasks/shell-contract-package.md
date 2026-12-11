@@ -37,11 +37,11 @@ Route: inline by default; delegate only when a mechanism trigger fires. Test-fir
 
 ## Open questions
 
-- **O1** Where does the forwarder to the host's seams run? Candidates: an exported pure function the host's extension calls (keeps the package host-free), or code inside Gentle Shell itself. Recommended: an exported pure function `forwardToShellApi(api)` in its own entry, called by the host's extension after it reads the box. Needs the owner's confirmation before T6.
+- **O1** Where does the forwarder to the host's seams run? Candidates: an exported pure function the host's extension calls (keeps the package host-free), or code inside Gentle Shell itself. Recommended: an exported pure function `forwardToShellApi(api)` in its own entry, called by the host's extension after it reads the box. **Resolved 2026-12-11 (owner): exported pure function in its own entry in this package.**
 - **O2** Should `captureUiSetters` / `replacedUiSetters` (monkey-patch detection from the PR #3248 audit) ship? Recommended: no, it is Pi-specific and belongs to the host's `/gentle:plugins` audit.
 - **O3** `plugin-audit.ts` `buildPluginAudit` / `formatPluginAudit` are pure and could ship as `./audit`. Decide after T5 whether a plugin author needs them.
-- **O4** Node floor. A plugin project may be on older Node; the package ships compiled JS, so its `engines` can be wider. The repository's own tests need Node with native type stripping (`>=22.18`). Decide with the owner.
-- **O5** Package name availability on npm (`pi-shell-contract`) is unchecked.
+- **O4** Node floor. A plugin project may be on older Node; the package ships compiled JS, so its `engines` can be wider. The repository's own tests need Node with native type stripping (`>=22.18`). Decide with the owner. **Resolved 2026-12-11 (owner): `engines.node` is `>=22.18.0`.**
+- **O5** Package name availability on npm (`pi-shell-contract`) is unchecked. **Resolved 2026-12-11: `npm view pi-shell-contract` returns E404, the name is free.**
 - **O6** First-wins only starts once the box has been adopted by `contributionSlot()`: a plugin that writes a bare `Map` under the symbol and `set`s before adoption can still be overwritten by a later bare `set`, with nothing recorded. PR #3248 documented this as a limit. Decide in T2/T3 whether the package can close it (for example by making `contribute()` the only supported write path and testing a bare-Map writer explicitly) or must keep it as a documented limit that S4 does not cover.
 
 ## Log
