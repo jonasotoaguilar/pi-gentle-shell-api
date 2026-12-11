@@ -20,6 +20,10 @@
     "./reader": {
       "types": "./dist/reader.d.ts",
       "default": "./dist/reader.js"
+    },
+    "./forward": {
+      "types": "./dist/forward.d.ts",
+      "default": "./dist/forward.js"
     }
   },
   "files": [

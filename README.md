@@ -48,7 +48,8 @@ for (const entry of readContributions({ order: ["my-plugin"] })) {
 The plugin imports `.` and gets a leaf: types, `CONTRACT_VERSION`, `CONTRIBUTIONS` and
 `contribute()`, with no reader and no `node:` module inlined. The host imports `./reader` and
 gets `contributionSlot`, `readContributions`, `readContributionReport`,
-`setContributionReporter` and `guard`. The box is still the only meeting point.
+`setContributionReporter` and `guard`. It imports `./forward` when it wants to show what it
+read. The box is still the only meeting point.
 
 - A second plugin that registers the same id is **refused**; the first one wins and
   the refusal is reported (`duplicate-id`).
@@ -56,6 +57,40 @@ gets `contributionSlot`, `readContributions`, `readContributionReport`,
   **skipped and reported**; it never breaks the host.
 - The owner can order plugins with `plugins.json`; a broken file falls back to
   insertion order.
+
+## Host integration
+
+The package defines the additive seam a host implements; the host owns how it paints.
+**No installed Gentle Shell implements `ShellSeams` today** — its customize rows are built
+in a local array and its sidebar rail paints only the core keys — so a host change is
+required before the forwarder has anything to drive. `forwardToShellApi` only ever calls
+`addRows` and `addSidebarSection`: no `ctx`, `ui` or `tui` handle crosses the boundary,
+and a broken plugin callback degrades instead of reaching the host (S10).
+
+```ts
+// in the host extension (dependency: pi-shell-contract)
+import { forwardToShellApi } from "pi-shell-contract/forward";
+
+// The host implements the seam over its own internals; the package only defines it.
+const seams = {
+  addRows(id, rows) {
+    const panel = customize.panel(id);
+    rows.forEach((row) => panel.append(row));
+    return () => panel.remove(id);
+  },
+  addSidebarSection(id, section) {
+    return sidebar.mount(id, section.key, section.bottom, section.rail);
+  },
+};
+
+const result = forwardToShellApi(seams, { order: ownerOrder });
+// result.forwarded: ids that reached a seam; result.unsupported: palette/header, no seam yet
+// result.dispose(): call it when the extension unloads
+```
+
+Only contributions that passed the box's validation are forwarded, each id at most once,
+in the owner order; `palette` and `header` payloads are reported as `unsupported` until a
+seam exists for them.
 
 ## Where to read next
 

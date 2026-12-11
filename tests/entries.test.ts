@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { CONTRACT_VERSION, CONTRIBUTIONS, contribute } from "../src/index.ts";
 import * as pluginEntry from "../src/index.ts";
 import * as readerEntry from "../src/reader.ts";
+import * as forwardEntry from "../src/forward.ts";
 import { contributionSlot, readContributionReport, readContributions } from "../src/reader.ts";
 import type { Contribution, PluginRow } from "../src/reader.ts";
 
@@ -14,6 +15,7 @@ const noop = (): void => {};
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const INDEX = resolve(SRC, "index.ts");
 const READER = resolve(SRC, "reader.ts");
+const FORWARD = resolve(SRC, "forward.ts");
 
 function reset(): void {
 	delete (globalThis as unknown as { [key: symbol]: unknown })[CONTRIBUTIONS];
@@ -97,6 +99,10 @@ test("the reader entry exports the read side, the slot, the contract constants a
 	]);
 });
 
+test("the forward entry exports exactly the forwarder", () => {
+	assert.deepEqual(Object.keys(forwardEntry).sort(), ["forwardToShellApi"]);
+});
+
 const SPECIFIER = /\bfrom\s+"([^"]+)"|\bimport\s+"([^"]+)"/g;
 
 function specifiersOf(file: string): string[] {
@@ -142,5 +148,11 @@ test("the plugin entry is a leaf: no node: module, no reader, no bare package im
 test("the reader entry imports no node: module", () => {
 	for (const specifier of walk(READER).specifiers) {
 		assert.ok(!specifier.startsWith("node:"), `the reader entry must not import ${specifier}`);
+	}
+});
+
+test("the forward entry imports no node: module", () => {
+	for (const specifier of walk(FORWARD).specifiers) {
+		assert.ok(!specifier.startsWith("node:"), `the forward entry must not import ${specifier}`);
 	}
 });

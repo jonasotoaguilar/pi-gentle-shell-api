@@ -5,6 +5,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
+  - odd/tasks/shell-contract-package.md
 verified: 6cbf5bb
 status: draft
 ---
@@ -12,13 +13,15 @@ status: draft
 # Contribution contract
 
 A plugin adds to Gentle Shell by putting a `Contribution` in one shared `Map`. The host
-reads that map at use time, validates every entry, refuses what is wrong with a stable
-code, and applies the owner's declared order. This is the contract of
-`reference/b-plugin-contract-pr3248/` (Gentle Shell PR #3248), ported to this package,
-plus a forwarder to the seams the installed host exposes itself (spec S9).
+reads that map at use time through `readContributions`, which validates every entry, refuses
+what is wrong with a stable code and applies the owner's declared order; `forwardToShellApi`
+takes that validated list and calls the additive seam the host implements. This is the
+contract of `reference/b-plugin-contract-pr3248/` (Gentle Shell PR #3248), ported to this
+package, plus that forwarder (spec S9).
 
-**Who uses it:** plugin authors (write side) and the Gentle Shell extension that reads
-the box (read side).
+**Who uses it:** plugin authors (write side), the Gentle Shell extension that reads the
+box (read side), and the host code that implements the seam interface the forwarder
+drives.
 
 ```mermaid
 flowchart LR
@@ -34,22 +37,31 @@ flowchart LR
         report["ContributionReport<br/>skipped, replaced"]
         slot["contributionSlot()<br/>src/slot.ts"]
     end
-    order["parsePluginOrderText()<br/>plugins.json text (T5)"]
-    fwd["forwardToShellApi() (O1)"]
+    order["parsePluginOrderText()<br/>src/order.ts (T5)"]
+    fwd["forwardToShellApi()<br/>src/forward.ts (T6)"]
+    seam["Host implementation of ShellSeams<br/><i>addRows, addSidebarSection</i>"]
     contribute -->|"always through adoption"| slot
     readc --> slot
     readc --> normalize --> report
     order --> readc
-    readc --> fwd
+    readc --> fwd --> seam
     guard -.->|"wraps plugin callbacks"| fwd
 ```
 
 ## External dependencies
 
 None at runtime (S2). The host supplies the file read for `plugins.json` and calls the
-reader; the forwarder (O1) depends on the seam shapes the installed Gentle Shell exposes
-(`lib/shell-sidebar.ts`), which are read at the start of T6 and are not copied into
-this repository.
+reader; it also implements the additive seam (`ShellSeams`: `addRows`, `addSidebarSection`)
+the `./forward` entry drives. The package defines that seam interface and nothing about how
+a host paints it.
+
+**No installed host implements `ShellSeams` today.** The installed Gentle Shell (5.3.0)
+builds customize rows in a local array inside its `/gentle:customize` command, and its
+sidebar rail paints only the core keys `todo`, `jobs`, `agents` and `footer`; any other key
+stored in `parts` is never drawn, and reusing a core key would replace a core section
+(forbidden by S8). A host change is therefore required before the forwarder has anything
+to drive; until then this entry is tested against fake seams. The owner decided the seam
+belongs here as a plain interface (O1, 2026-12-11).
 
 ## Rules in one table
 
@@ -65,6 +77,8 @@ this repository.
 | Owners in `plugins.json` come first; the rest keep insertion order | `src/reader.ts:readContributions`, `parsePluginOrderText` (T5) |
 | A throwing or rejecting callback degrades to a fallback | `src/reader.ts:guard` |
 | Stored entries are never mutated; a read copies | `src/reader.ts:cloneRow`, `copyHeader` |
+| Only validated contributions are forwarded, each id once, in declared order | `src/forward.ts:forwardToShellApi` |
+| The forwarder exposes `addRows` and `addSidebarSection` only, never an authority surface | `src/forward.ts:ShellSeams` (S10) |
 
 ## Limits to know before relying on it
 
@@ -82,6 +96,13 @@ this repository.
   every call.
 - **A contribution whose every slot is malformed still loads**, with no payload and a
   `malformed-*` issue per slot. See [states](states.md).
+- **No installed host implements `ShellSeams`.** The forwarder is real and tested, but a
+  host must add the seam before plugins appear in it. `forwardToShellApi` reports what it
+  could not forward: `palette` and `header` have no seam even in the interface, and a
+  missing `addRows` or `addSidebarSection` marks that payload `unsupported`.
+- **The host's seam must stay additive.** The protocol refuses a repeated id; the
+  forwarder never replaces a value the box already kept, so a host seam's own replace
+  behaviour is never reached by a refused contribution.
 
 ## Files
 

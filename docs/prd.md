@@ -43,7 +43,7 @@ Evidence:
 1. A plugin consumes the contract as a devDependency and publishes with `dependencies: {}` (S1).
 2. Two plugins that each inline their own copy never collide (S4, S5).
 3. A bad contribution is skipped and reported, never an exception in the host (S6).
-4. It works with the Gentle Shell that is installed now, through the seams it already exposes (S9).
+4. A host can show contributions through one small additive seam the package defines (`ShellSeams`: `addRows`, `addSidebarSection`), so the protocol is not tied to one host build. **No installed host exposes that seam yet**: the forwarder ships and is tested with fake seams, and a Gentle Shell change is required (S9, reworded).
 
 ## Non-goals
 
@@ -67,7 +67,7 @@ plugin adopts the package.
 
 | Risk | Why it matters | Mitigation |
 | --- | --- | --- |
-| No host reads the box today | The package could ship with no consumer | S9 forwarder to the seams the installed host exposes; open question O1 |
+| No host reads the box, and no installed host exposes an additive seam either | The package could ship with no consumer, and its forwarder would be inert | `./forward` defines `ShellSeams` and is tested with fake seams; a Gentle Shell change is required to implement it (S9 reworded, [ADR 0002](adr/0002-collision-rules-from-b-over-a.md)) |
 | N inlined copies each hold state | Duplicated timers or caches | S5, [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md) |
 | The PR #3248 contract was closed unmerged | Its semantics may have been rejected for a reason we do not know | Ask upstream before freezing v1 (open question) |
 | `pi-shell-contract` may be taken on npm | Publication blocked | O5, check before T1 |
