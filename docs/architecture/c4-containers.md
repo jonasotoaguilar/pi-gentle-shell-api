@@ -3,7 +3,8 @@ title: Containers (C4 level 2)
 owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/**
-  - odd/tasks/shell-contract-package.md
+  - src/**
+  - package.json
 verified: 6cbf5bb
 status: draft
 ---

@@ -2,8 +2,8 @@
 title: Product requirements
 owner: jonasotoaguilar
 sources:
-  - odd/tasks/shell-contract-package.md
   - reference/**
+  - src/forward.ts
 verified: 6cbf5bb
 status: draft
 ---

@@ -29,19 +29,21 @@ runtime dependency on it.
 
 ## Operations
 
-[Release](operations/release.md)
+| Document | What it covers |
+| --- | --- |
+| [local-setup](operations/local-setup.md) | Requirements, the npm scripts and the full gate. |
+| [config](operations/config.md) | The entries, the shared box and the `plugins.json` shape. |
+| [errors](operations/errors.md) | The eight issue codes, order reasons and callback degradation. |
+| [release](operations/release.md) | How an owner-triggered release is cut. |
 
-## Not written yet
+## Out of scope
 
-`operations/local-setup.md`, `operations/config.md` and `operations/errors.md` wait for
-`package.json` and `src/` (tasks T1 to T3); writing them now would describe code that
-does not exist. The skill's security documents are out of scope: the package has no
-network, no storage and no authentication surface (see [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md)
-and spec S10).
+The skill's security documents: the package has no network, no storage and no
+authentication surface (see [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md) and spec S10).
 
 ## Keeping this current
 
 Every document lists the code it describes (`sources`) and the commit it was last
-checked at (`verified`). Run `/skill:architecture-docs check` to see what changed
+checked at (`verified`). Run `npm run docs:check` to see what changed
 since, and `/skill:architecture-docs update` to bring it up to date. Spec S12 requires
 docs to move in the same PR as the code.

@@ -2,7 +2,8 @@
 title: 0001 — A devDependency inlined at build
 owner: jonasotoaguilar
 sources:
-  - odd/tasks/shell-contract-package.md
+  - package.json
+  - tests/packed-artifact.test.ts
 verified: 6cbf5bb
 status: draft
 ---

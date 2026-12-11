@@ -3,7 +3,8 @@ title: 0002 — PR #3248's collision rules plus a forwarder to a seam this packa
 owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
-  - odd/tasks/shell-contract-package.md
+  - src/forward.ts
+  - src/slot.ts
 verified: 6cbf5bb
 status: draft
 ---

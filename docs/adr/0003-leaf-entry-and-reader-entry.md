@@ -4,6 +4,10 @@ owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
+  - src/index.ts
+  - src/reader.ts
+  - src/slot.ts
+  - tests/entries.test.ts
 verified: 6cbf5bb
 status: draft
 ---

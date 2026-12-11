@@ -5,7 +5,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
-  - odd/tasks/shell-contract-package.md
+  - src/**
 verified: 6cbf5bb
 status: draft
 ---

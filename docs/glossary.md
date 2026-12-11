@@ -4,6 +4,9 @@ owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
+  - src/types.ts
+  - src/order.ts
+  - src/forward.ts
 verified: 6cbf5bb
 status: draft
 ---

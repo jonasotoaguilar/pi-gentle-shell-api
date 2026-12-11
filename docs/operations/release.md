@@ -7,6 +7,8 @@ sources:
   - scripts/release-preflight
   - scripts/release-publish
   - scripts/release-verify
+  - package.json
+  - .github/workflows/pr-checks.yml
 verified: 6cbf5bb
 status: draft
 ---

@@ -34,7 +34,8 @@
     "pretest": "npm run build",
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
-    "pack:check": "node scripts/pack-check.mjs"
+    "pack:check": "node scripts/pack-check.mjs",
+    "docs:check": "node scripts/docs-check.mjs --strict"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
