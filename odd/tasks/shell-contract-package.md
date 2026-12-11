@@ -31,7 +31,7 @@ Route: inline by default; delegate only when a mechanism trigger fires. Test-fir
 | T4 | S5 | The N-copies test: evaluate the built module N times with fresh instances; assert one box, one wrapper, ids survive, and a grep of exported paths finds no module-scope mutable state | inline | d2b3ed4 |
 | T5 | S7 | Port the pure half of `plugin-order.ts` (`PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile`, `PluginOrderReason`) with its tests; leave `readPluginOrder` and the config-home resolver out | inline | d1f6f0a |
 | T6 | S9 | Define `ShellSeams`, build `forwardToShellApi` as the `./forward` entry, tested with fake seams (guarded callbacks, unsupported payloads, disposers, no box writes, only the two seam methods touched) | inline | 00beb7d |
-| T7 | S1 | Packed-artifact test: `npm pack`, install into a scratch plugin project, bundle it with a dev bundler, assert no bare `pi-shell-contract` import in the output and that a contribution round-trips | inline | |
+| T7 | S1 | Packed-artifact test: `npm pack`, install into a scratch plugin project, bundle it with a dev bundler, assert no bare `pi-shell-contract` import in the output and that a contribution round-trips | inline | ea52bf3 |
 | T8 | S11 | CI workflow, the three release hook scripts, and `actionlint` clean (already drafted; verify and finish) | inline | |
 | T9 | S12 | Docs sync: run `docs-check`, fix stale `verified`, record ADRs for any decision T1-T7 settles | inline | |
 
