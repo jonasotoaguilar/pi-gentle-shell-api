@@ -25,8 +25,8 @@ Route: inline by default; delegate only when a mechanism trigger fires. Test-fir
 
 | ID | Specs | Task | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1 S2 | Scaffold: `package.json` (ESM, `exports` for `.` and `./reader`, `files`, `repository`, `license`, `engines`), `tsconfig` (strict), `node:test` runner, build to ESM plus `.d.ts`, scripts `build`, `test`, `typecheck`, `pack:check` | inline | |
-| T2 | S3 S4 S6 | Port `reference/b-plugin-contract-pr3248/lib/plugin-contract.ts` into `src/`, tests first from `tests/plugin-contract.test.ts` (adapt imports only; keep every assertion) | inline | |
+| T1 | S1 S2 | Scaffold: `package.json` (ESM, `exports` for `.` and `./reader`, `files`, `repository`, `license`, `engines`), `tsconfig` (strict), `node:test` runner, build to ESM plus `.d.ts`, scripts `build`, `test`, `typecheck`, `pack:check` | inline | 0b1aa80 |
+| T2 | S3 S4 S6 | Port `reference/b-plugin-contract-pr3248/lib/plugin-contract.ts` into `src/`, tests first from `tests/plugin-contract.test.ts` (adapt imports only; keep every assertion) | inline | cb939c5 |
 | T3 | S1 S2 | Split the plugin-side surface (types, `CONTRACT_VERSION`, `CONTRIBUTIONS`, a `contribute()` helper) from the host reader (`contributionSlot`, `readContributions`, `guard`, reporter, report) into the entries `.` and `./reader`; the plugin entry must not pull the reader | inline | |
 | T4 | S5 | The N-copies test: evaluate the built module N times with fresh instances; assert one box, one wrapper, ids survive, and a grep of exported paths finds no module-scope mutable state | inline | |
 | T5 | S7 | Port the pure half of `plugin-order.ts` (`PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile`, `PluginOrderReason`) with its tests; leave `readPluginOrder` and the config-home resolver out | inline | |
