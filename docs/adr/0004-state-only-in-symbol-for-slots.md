@@ -40,4 +40,7 @@ never at import. Per-load state is reset by the factory, because a slot outlives
 
 - **Good:** copies cooperate by construction; S5 is testable by evaluating the module N times.
 - **Bad:** a lint-level discipline: a stray module-scope `let` is a bug, so T4 adds a check.
-- **Follow-ups:** T4.
+- **Verification:** `tests/n-copies.test.ts` evaluates N fresh copies (and a private `tsc`
+  build in a temp directory) and asserts one box, one `set` wrapper, no lost ids,
+  first-wins, use-time reads, and no module-scope mutable state or timer in `src/`.
+- **Follow-ups:** none; `tests/n-copies.test.ts` enforces the invariant.
