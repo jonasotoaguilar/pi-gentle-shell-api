@@ -40,11 +40,15 @@ stateDiagram-v2
 
 ## Findings
 
-- **Inferred:** a contribution whose every present slot is malformed ends in `LoadedPartial`
-  with no payload, so the host receives an empty `Contribution`. If the intent is "skip a
-  contribution that contributes nothing", this transition is missing. Decide in T2 and pin
-  it with a test either way.
-- **Inferred:** a refused duplicate is reported on every read (`duplicates` is never
-  cleared), not once. A host that logs each read will log it repeatedly.
+- **Decision (a), pinned by `a contribution whose every present slot is malformed loads with no
+  payload and one malformed-* issue per slot`:** a contribution whose every present slot is
+  malformed ends in `LoadedPartial` with no payload. It loads with only `id`, `owner` and
+  `contract` — it is never skipped — and each failed slot leaves one `malformed-*` issue, so the
+  report carries the diagnosis. Skipping it would drop a plugin author's broken payload without
+  the code that says what was broken.
+- **Decision (b), pinned by `a refused duplicate is reported on every read until the process ends
+  and the first value stays`:** a refused duplicate is reported on every read (`duplicates` is
+  never cleared), not once. The report describes the last read, and the refusal is part of it for
+  the life of the process; a host that logs each read logs it repeatedly.
 - The same-object re-set is deliberately not a conflict (comment in `prepare`), so
   idempotent registration from a hot reload does not report `duplicate-id`.
