@@ -12,7 +12,7 @@ sources:
   - package.json
   - tests/packed-artifact.test.ts
   - tests/n-copies.test.ts
-verified: TBD
+verified: ecbce63
 status: draft
 ---
 

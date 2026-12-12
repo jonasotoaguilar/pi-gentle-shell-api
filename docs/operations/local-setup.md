@@ -7,7 +7,7 @@ sources:
   - tsconfig.build.json
   - scripts/pack-check.mjs
   - scripts/docs-check.mjs
-verified: 4f2e56f
+verified: ecbce63
 status: draft
 ---
 
