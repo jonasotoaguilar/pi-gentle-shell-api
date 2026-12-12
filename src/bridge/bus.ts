@@ -20,23 +20,26 @@
 // | `RAIL_PARTS`                                  | `src/contract/sections.ts`                           |
 //
 // Stable surface for the later units (T15-T24): `SHELL_API_ROWS_OWNER`,
-// `registerShellApiRows`, `snapshotProviders`, `BridgeRowProvider`, `snapshotSections`,
-// `snapshotCardStyles`, `snapshotTransforms`, `recordObservedHostCategories`,
-// `getObservedHostCategories`, `recordRowPlacementLandings`, `getRowPlacementLandings`,
-// `RowPlacementLandingRecord`, `resetBridgeBusStateForTests`.
+// `registerShellApiRows`, `snapshotProviders`, `BridgeRowProvider`, `snapshotOwners`,
+// `BridgeOwner`, `BridgeOwnerName`, `snapshotSections`, `snapshotCardStyles`, `snapshotTransforms`,
+// `recordObservedHostCategories`, `getObservedHostCategories`, `recordRowPlacementLandings`,
+// `getRowPlacementLandings`, `RowPlacementLandingRecord`, `resetBridgeBusStateForTests`.
 //
 // The package's OWN rows (the `Sections` line, the card-style line, a design line) are registered under
 // `SHELL_API_ROWS_OWNER`, never a plugin's owner: the identity is what keeps them replaceable by the
 // package alone.
 
 import { isRecord, isText, readFunction, readField } from "../contract/input.ts";
-import { compareOrdered } from "../contract/order.ts";
-import { entriesOf } from "../contract/registry.ts";
+import { resolveNames } from "../contract/names.ts";
+import { compareCodeUnits, compareOrdered } from "../contract/order.ts";
+import { entriesOf, shellRegistry } from "../contract/registry.ts";
 import { registerRows } from "../contract/rows.ts";
 import { renderSections } from "../contract/sections.ts";
+import { reportOf } from "../contract/shell.ts";
 import type {
 	CardStyle,
 	Disposer,
+	OwnerReport,
 	RenderedSection,
 	Row,
 	RowContext,
@@ -89,6 +92,72 @@ export function snapshotProviders(): readonly BridgeRowProvider[] {
 		if (provider !== undefined) providers.push(provider);
 	}
 	return providers.sort(compareOrdered);
+}
+
+/**
+ * The contract's NAMED surfaces that carry a plugin's INTEGRATIONS line name. The literals are spelled
+ * here because those modules keep them private (`src/contract/rows.ts`, `sections.ts`,
+ * `card-styles.ts`, `transforms.ts`), and the line is the host's reader of exactly those claims.
+ */
+const OWNER_NAME_SURFACES: readonly string[] = ["row.name", "section.name", "card-style.name", "transform.name"];
+
+/** The visible name an owner declared for its INTEGRATIONS line, and where it declared it. */
+export interface BridgeOwnerName {
+	/** The text exactly as the owner wrote it; the one disambiguator is applied by the line, not here. */
+	readonly name: string;
+	/** The named surface that declared it, for diagnostics: `row.name`, `section.name`, … */
+	readonly surface: string;
+}
+
+/** One owner as the host side reads it: its declared line name and its live diagnostics. */
+export interface BridgeOwner {
+	readonly owner: string;
+	/** The name the owner declared, or absent when it declared none and the host derives one. */
+	readonly name?: BridgeOwnerName;
+	/** The contract's own report: accepted, replaced, refused and name conflicts. */
+	readonly report: OwnerReport;
+}
+
+/**
+ * Every owner this process has heard from, sorted by owner (code units, never a locale), so a footer
+ * cannot depend on which plugin Pi loaded first. An owner is discovered from the contract's own
+ * mutation log, which records a refusal as well as an acceptance: a plugin whose only registration was
+ * refused is still one line, and it is the one that must be told why.
+ */
+export function snapshotOwners(): readonly BridgeOwner[] {
+	const owners: BridgeOwner[] = [];
+	for (const owner of ownerNames()) {
+		const name = declaredNameOf(owner);
+		owners.push({ owner, ...(name === undefined ? {} : { name }), report: reportOf(owner) });
+	}
+	return owners.sort((left, right) => compareCodeUnits(left.owner, right.owner));
+}
+
+/** The owner strings the registry has a log for; anything that is not a string is not an owner. */
+function ownerNames(): string[] {
+	const names: string[] = [];
+	for (const owner of shellRegistry().logs.keys()) {
+		if (typeof owner === "string") names.push(owner);
+	}
+	return names;
+}
+
+/**
+ * The name one owner declared, or `undefined` when it declared none. An owner may name itself on any
+ * named surface, and may even declare two different names; the first by code unit wins EVERY time, so
+ * two reads of one registry agree and a reload that reorders registrations cannot rename the row.
+ */
+function declaredNameOf(owner: string): BridgeOwnerName | undefined {
+	const claims: BridgeOwnerName[] = [];
+	for (const surface of OWNER_NAME_SURFACES) {
+		for (const claim of resolveNames(surface)) {
+			if (claim.owner === owner) claims.push({ name: claim.name, surface });
+		}
+	}
+	if (claims.length === 0) return undefined;
+	return claims.sort(
+		(left, right) => compareCodeUnits(left.name, right.name) || compareCodeUnits(left.surface, right.surface),
+	)[0];
 }
 
 /** Every section a host may paint, in draw order, with its labels and body already resolved. */
