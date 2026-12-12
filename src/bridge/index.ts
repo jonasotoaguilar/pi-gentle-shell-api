@@ -152,3 +152,19 @@ export * from "./message-design-rows.ts";
 // silent choice.
 export { clipToWidth, hostColumns } from "./card-style-wiring.ts";
 export { HOST_CARD_STYLE_CATEGORY } from "./card-style-line.ts";
+
+// The session entry: what a host's extension calls to arm everything above, and the old-bridge
+// detection that keeps two bridges from fighting over one session. `resetBridgeArmStateForTests` is
+// deliberately not exported: it is a test seam, like the other `reset*ForTests` names.
+
+export {
+	V1_BRIDGE_API_SLOT,
+	V1_BRIDGE_CAPTURE_MARKER,
+	armShellApi,
+	oldBridgeOn,
+} from "./arm.ts";
+export type { ArmBackend, ArmOutcome, ArmReason, ArmResult, OldBridgeState } from "./arm.ts";
+
+export { default as shellApiExtension } from "./extension.ts";
+export { SIDEBAR_WIDGET_KEY, armSidebar, oldBridgeNotice } from "./extension.ts";
+export type { SidebarArmOutcome, SidebarArmResult } from "./extension.ts";
