@@ -6,7 +6,7 @@
 //
 // Host coupling, verified against upstream:
 // - the command is registered by Gentle Shell:
-//   `/home/jona/dev/upstream/gentle-shell/extensions/gentle-shell.ts:3303`
+//   `extensions/gentle-shell.ts:3303`
 //   (`pi.registerCommand("gentle:customize", { … })`);
 // - asking the command list is the sanctioned runtime check, and Gentle Shell asks it the same way:
 //   `extensions/gentle-design.ts:137` and `extensions/gentle-guide.ts:62` (`pi.getCommands().some(…)`);

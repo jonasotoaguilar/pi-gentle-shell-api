@@ -7,7 +7,7 @@
 // two readers drift apart.
 //
 // Host coupling: `GENTLE_PI_CONFIG_HOME` and the `<home>/.pi/gentle-ai` default are Gentle Shell's own
-// rule (`/home/jona/dev/upstream/gentle-shell/lib/gentle-shell-bundled.ts:233-242`,
+// rule (`lib/gentle-shell-bundled.ts:233-242`,
 // `resolveGentlePiConfigHome`), read here through the contract's copy.
 
 import { homedir } from "node:os";

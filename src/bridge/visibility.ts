@@ -6,7 +6,7 @@
 // `current()` of its own, and the user's choice survives `/reload` like any native setting.
 //
 // Why not the host's `visual-customization.json`: Gentle Shell validates that file against a closed
-// list of section keys (`/home/jona/dev/upstream/gentle-shell/lib/visual-customization-policy.ts`,
+// list of section keys (`lib/visual-customization-policy.ts`,
 // `keysMatch`), so a third-party section key cannot live there. The user experience is the native one;
 // the file deliberately is not.
 //

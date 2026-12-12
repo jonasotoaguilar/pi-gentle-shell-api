@@ -7,7 +7,7 @@
 // original in `finally`, then write the providers' rows into that captured array and invalidate the
 // adapter.
 //
-// Host coupling, re-verified against `/home/jona/dev/upstream/gentle-shell` for this package:
+// Host coupling, re-verified against the Gentle Shell checkout for this package:
 // - `extensions/gentle-shell.ts:3775` hands the factory to `ctx.ui.custom(factory, options)` and
 //   `:3781` constructs the view from the `rows` array the factory closed over;
 // - `lib/visual-customize-view.ts:387` derives the page list with ONE synchronous

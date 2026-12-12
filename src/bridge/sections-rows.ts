@@ -21,7 +21,7 @@
 // Rows are built per menu build from the live render, so a section registered later appears (and a
 // disposed section's rows disappear) without re-registering this provider. Nothing is cached.
 //
-// Host coupling, re-verified against `/home/jona/dev/upstream/gentle-shell` (the oracle's citations
+// Host coupling, re-verified against the Gentle Shell checkout (the oracle's citations
 // had drifted): the `Sections` category is `extensions/gentle-shell.ts:3672`, the two-row
 // `title`/`sample` preview shape this module extends is `:3679`, and the preview-first choice shape
 // (`setting`, `value`, `current`, `applyOnMove: false`) is `:3349`. The shape did not change.
