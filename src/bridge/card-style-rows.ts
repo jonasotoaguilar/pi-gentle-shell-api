@@ -67,6 +67,7 @@ import { SINGLE_VALUE_KEY, readStoredSelection, writeStoredSelection } from "./t
 import type { HostCustomizeRow } from "./host-types.ts";
 import { isRecord } from "../contract/input.ts";
 import { resolveCardStyleSelection } from "../contract/selections.ts";
+import { cardStylePreview } from "../contract/card-styles.ts";
 import { createStoreSurface, type StoreSurface } from "../contract/store.ts";
 import type { CardStyle, Disposer, Row, RowPreview, RowProviderInput } from "../contract/types.ts";
 
@@ -190,15 +191,17 @@ export function resetCardStyleRowStateForTests(): void {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * A literal depiction of the value: a card style declares chrome, not a picture, so the bridge draws
- * the sentence that says what the value does. A preview runs while the menu is being rendered, so it
- * must not be able to break it — nothing here calls the style's own callbacks.
+ * The picture the user sees for a value: the style's own when it declared one, and the derived sentence
+ * otherwise. A preview runs while the menu is being rendered, so the contract asks it lazily and answers
+ * `undefined` for a throwing or malformed one — the derived literal is the fallback, never an exception.
  */
 function previewFor(style: CardStyle): RowPreview {
-	return {
-		title: `${HOST_CARD_STYLE_CATEGORY} · ${style.label}`,
-		sample: `${style.label}: every card the host drew is repainted with this style's frame`,
-	};
+	return (
+		cardStylePreview(style) ?? {
+			title: `${HOST_CARD_STYLE_CATEGORY} · ${style.label}`,
+			sample: `${style.label}: every card the host drew is repainted with this style's frame`,
+		}
+	);
 }
 
 /** What the contract resolved for the stored selection right now, read live on every call. */

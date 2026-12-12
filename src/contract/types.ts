@@ -882,6 +882,13 @@ export interface CardStyleInput {
 	readonly name?: string;
 	readonly order?: number;
 	readonly frame: CardStyleFrame;
+	/**
+	 * Optional depiction of this value, drawn in the customize preview. It is asked when the menu is
+	 * rendered, never at registration, and it fails closed like a `frame` callback: a throw or an answer
+	 * that is not `{ title, sample }` costs this value its picture and nothing else, and is reported on
+	 * the owner's report. Absent is not a failure: the consumer draws its own literal instead.
+	 */
+	preview?(): RowPreview;
 }
 
 /**
@@ -897,6 +904,8 @@ export interface CardStyle {
 	readonly name?: string;
 	readonly order?: number;
 	readonly frame: CardStyleFrame;
+	/** The author's own depiction, kept by reference so it stays live. Absent when nobody declared one. */
+	preview?(): RowPreview;
 }
 
 /**

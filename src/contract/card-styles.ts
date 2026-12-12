@@ -22,6 +22,15 @@
 // A `frame` callback that throws (or answers something that is not a string) drops exactly that
 // card's frame: the host's own lines are drawn unstyled, the failure is reported once on the owner's
 // report, and nothing of it can reach the transcript.
+//
+// `preview` is the style's OWN depiction of its value, the field the oracle's
+// `CardStyleRegistration` carried and this contract lacked. It is optional, refused when it is not a
+// function, and asked lazily through `cardStylePreview` rather than at registration — a preview runs
+// while the customize menu is being rendered. A preview that throws, or that answers anything but
+// `{ title, sample }` (including a payload from a schema this contract does not know), is refused the
+// same way a failing frame is: it is reported once as `provider-threw`, the caller is handed no
+// picture and draws its own literal instead, and no exception reaches the menu. Absent is not a
+// failure, and a style that declares none keeps exactly the shape it had before this field existed.
 
 import { describeValue, isRecord, isText, readField, readFunction } from "./input.ts";
 import { claimName, displayName, release } from "./names.ts";
@@ -38,6 +47,7 @@ import type {
 	CardStyleSelection,
 	CardStyleValue,
 	Disposer,
+	RowPreview,
 } from "./types.ts";
 
 /** The keyed surface card styles live on, and the two named surfaces their texts are claimed on. */
@@ -70,6 +80,9 @@ const FRAME_RULE =
 	"`frame` must declare at least one of `top(ctx)`, `line(ctx)` and `bottom(ctx)`, each a function returning the chrome as a string; a style that paints nothing is not a style";
 
 const CALLBACK_RULE = "every frame callback, when declared, must be a function";
+
+const PREVIEW_RULE =
+	"`preview`, when declared, must be a function `() => ({ title, sample })`: it is this value's depiction in the customize preview";
 
 /** One frame phase: the name a report uses and the callback it names. */
 type FramePhase = "top" | "line" | "bottom";
@@ -130,6 +143,15 @@ export function registerCardStyle(owner: string, input: CardStyleInput): Dispose
 		recordRefusal(owner, CARD_STYLE_SURFACE, id, "invalid-provider", frameCheck.problem);
 		return noop;
 	}
+	// The style's own depiction is optional, so only its SHAPE is checked here; what it answers is
+	// checked where it is asked (`cardStylePreview`), because a shape cannot be proven by reading a
+	// function. `invalid-provider` is the code this surface already refuses an uncallable callback with.
+	const declaredPreview = readField(input, "preview");
+	const preview = readFunction<() => RowPreview>(declaredPreview);
+	if (declaredPreview !== undefined && preview === undefined) {
+		recordRefusal(owner, CARD_STYLE_SURFACE, id, "invalid-provider", PREVIEW_RULE);
+		return noop;
+	}
 	const order = sortableOrder(readField(input, "order"));
 
 	// The identity this registration replaces is excluded from the duplicate-label search: a
@@ -158,6 +180,9 @@ export function registerCardStyle(owner: string, input: CardStyleInput): Dispose
 		...(isText(name) ? { name } : {}),
 		...(order === undefined ? {} : { order }),
 		frame: frameCheck.frame,
+		// Absent, not `undefined`: a style that declared no preview keeps the exact shape it had before
+		// this field existed, which is what the bridge's derived literal already relies on.
+		...(preview === undefined ? {} : { preview }),
 	});
 	const disposeEntry = installEntry(CARD_STYLE_SURFACE, owner, id, stored);
 	if (isText(rowLabel)) claimName(CARD_STYLE_ROW_LABEL_SURFACE, owner, rowLabel);
@@ -244,6 +269,47 @@ export function frameCard(style: CardStyle, card: CardPaint): readonly string[] 
 	]);
 }
 
+/**
+ * The style's own depiction of its value, or `undefined` when it declared none or when asking it
+ * failed. A preview runs while the customize menu is being rendered, so it must not be able to break
+ * it: a throw or an answer that is not `{ title, sample }` loses only this picture, the caller draws
+ * its own literal, and the failure is reported once on the style's owner. Never throws.
+ */
+export function cardStylePreview(style: CardStyle): RowPreview | undefined {
+	const preview = style.preview;
+	if (preview === undefined) return undefined;
+	let shown: unknown;
+	try {
+		shown = preview();
+	} catch (error) {
+		reportProviderThrew(
+			style,
+			`the \`preview\` of card style ${styleName(style)} threw (${errorText(error)}); ` +
+				"the menu draws its own literal instead",
+		);
+		return undefined;
+	}
+	const depiction = readPreview(shown);
+	if (depiction === undefined) {
+		reportProviderThrew(
+			style,
+			`the \`preview\` of card style ${styleName(style)} answered with ${describeValue(shown)} instead of ` +
+				"`{ title, sample }`; the menu draws its own literal instead",
+		);
+		return undefined;
+	}
+	return depiction;
+}
+
+/** One answer that is a depiction: both halves text, and nothing else kept. */
+function readPreview(value: unknown): RowPreview | undefined {
+	if (!isRecord(value)) return undefined;
+	const title = value["title"];
+	const sample = value["sample"];
+	if (typeof title !== "string" || typeof sample !== "string") return undefined;
+	return Object.freeze({ title, sample });
+}
+
 /** Read one registration's `frame` into the three callbacks, refusing what can never draw. */
 function readFrame(value: unknown): { readonly frame: CardStyleFrame } | { readonly problem: string } {
 	if (!isRecord(value)) return { problem: `${describeValue(value)}; ${FRAME_RULE}` };
@@ -324,14 +390,28 @@ function dropFrame(style: CardStyle, failure: FrameFailure, card: CardPaint): re
  * unchanged failure is one fact about one style and not one fact per frame.
  */
 function reportFrameFailure(style: CardStyle, failure: FrameFailure): void {
-	const detail =
-		`the ${failure.phase} of card style ${JSON.stringify(style.id)} of owner ${JSON.stringify(style.owner)} ` +
-		`${failure.cause}; this card is drawn with the host's own frame`;
+	reportProviderThrew(
+		style,
+		`the ${failure.phase} of card style ${styleName(style)} ${failure.cause}; this card is drawn with the host's own frame`,
+	);
+}
+
+/**
+ * Report one callback of one style that could not answer, ONCE. A frame is drawn on every pass and a
+ * preview on every menu build, so an unchanged failure is one fact about one style and not one fact
+ * per pass. `provider-threw` is the code this surface already reports a failing callback with.
+ */
+function reportProviderThrew(style: { readonly owner: string; readonly id: string }, detail: string): void {
 	const seen = mutationLog(style.owner).refused.some(
 		(entry) => entry.surface === CARD_STYLE_SURFACE && entry.code === "provider-threw" && entry.detail === detail,
 	);
 	if (seen) return;
 	recordRefusal(style.owner, CARD_STYLE_SURFACE, style.id, "provider-threw", detail);
+}
+
+/** One style named for a report, so every failure sentence identifies the same pair the same way. */
+function styleName(style: { readonly owner: string; readonly id: string }): string {
+	return `${JSON.stringify(style.id)} of owner ${JSON.stringify(style.owner)}`;
 }
 
 /** The toggle text: the author's own name through the policy, or the label, already unique on the line. */

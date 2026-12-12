@@ -18,6 +18,11 @@
 //
 // A `frame` callback that throws drops exactly that card's frame (the host's own lines are drawn
 // unstyled) and is reported once: chrome is a nicety, the transcript is not.
+//
+// `preview` is the style's own depiction of its value, exactly as the oracle's
+// `CardStyleRegistration.preview()` was: OPTIONAL (absent falls back to the literal the consumer
+// derives), refused when it is not a function, asked lazily rather than at registration, and its
+// failures (a throw, or an answer that is not `{ title, sample }`) cost only the picture.
 
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
@@ -40,8 +45,13 @@ import type {
 	CardStyleFrame,
 	CardStyleInput,
 	CardStyleSelection,
+	RowPreview,
 	SelectionKind,
 } from "../../src/contract/index.ts";
+// The contract edits the v2 API surface; this symbol is exported from its module because the entry
+// re-export is the transaction controller's one line to add. Importing the module directly resolves to
+// the same evaluation, so the state a test writes here is the state `./index.ts` reads.
+import { cardStylePreview } from "../../src/contract/card-styles.ts";
 
 type SymbolHolder = { [key: symbol]: unknown };
 
@@ -382,6 +392,116 @@ test("a rowLabel that is not a name refuses the registration, and an absent one 
 	shell.cardStyles.register(style("acme.derived", "derived"));
 	const derived = shell.cardStyles.lines()[0];
 	assert.equal(derived?.rowLabel, "derived", "the label is already unique on the line, so it is the toggle text");
+});
+
+// ---------------------------------------------------------------------------------------------
+// The value's own depiction: optional, lazy, and refused when it cannot draw one
+// ---------------------------------------------------------------------------------------------
+
+test("a style that declares a preview exposes it on the live style, and registration never runs it", () => {
+	const shell = shellFor("acme");
+	let calls = 0;
+	const declared = (): RowPreview => {
+		calls += 1;
+		return { title: "Cards · cute", sample: "cute: a flower on every card" };
+	};
+	shell.cardStyles.register(style("acme.cute", "cute", { preview: declared }));
+
+	assert.equal(calls, 0, "registration validates the preview, it never paints it");
+	assert.deepEqual(reportOf("acme").refused, [], "a preview is a depiction, not a rule");
+	const live = selectedStyleOf(shell, "acme.cute");
+	assert.equal(live.preview, declared, "the style supplies its own depiction, by reference");
+	assert.deepEqual(cardStylePreview(live), { title: "Cards · cute", sample: "cute: a flower on every card" });
+	assert.equal(calls, 1, "asked once per ask, so the style stays free to answer per render");
+	assert.deepEqual(lineValues(shell), [["acme", "cute"]], "declaring one does not add a second value");
+});
+
+test("a style without a preview resolves exactly as before and exposes no such field", () => {
+	const shell = shellFor("acme");
+	shell.cardStyles.register(style("acme.chrome", "chrome"));
+
+	const live = selectedStyleOf(shell, "acme.chrome");
+	assert.equal("preview" in live, false, "no preview declared means no field, not an undefined one");
+	assert.equal(cardStylePreview(live), undefined, "there is no depiction to ask for");
+	assert.deepEqual(reportOf("acme").refused, [], "declaring none is not a failure");
+	install(selecting("acme.chrome"));
+	assert.deepEqual(shell.cardStyles.resolve(), { kind: "design", style: live }, "the design answer is unchanged");
+});
+
+test("a preview that is not a function refuses the registration with the surface's own provider code", () => {
+	const shell = shellFor("acme");
+	shell.cardStyles.register(style("acme.bad", "bad", { preview: "not a function" as unknown as () => never }));
+
+	assert.deepEqual(shell.cardStyles.lines(), [], "nothing is stored when the preview cannot be called");
+	const refused = reportOf("acme").refused;
+	assert.equal(refused.length, 1);
+	assert.equal(refused[0]?.code, "invalid-provider", "the same code every uncallable callback is refused with");
+	assert.equal(refused[0]?.key, "acme.bad");
+	assert.match(refused[0]?.detail ?? "", /preview/);
+	assert.match(refused[0]?.detail ?? "", /title, sample/, "the refusal names the shape it asks for");
+});
+
+test("a preview that throws loses only its picture: reported once, never thrown, value keeps its place", () => {
+	const shell = shellFor("acme");
+	shell.cardStyles.register(
+		style("acme.boom", "boom", {
+			preview: () => {
+				throw new Error("preview exploded");
+			},
+		}),
+	);
+	shell.cardStyles.register(style("acme.fine", "fine"));
+	const live = selectedStyleOf(shell, "acme.boom");
+
+	assert.doesNotThrow(() => cardStylePreview(live), "a menu render is not a place for a plugin's exception");
+	assert.equal(cardStylePreview(live), undefined, "no picture, so the caller draws its own literal");
+	assert.equal(cardStylePreview(live), undefined, "and asking again changes nothing");
+
+	const refused = reportOf("acme").refused.filter((entry) => entry.code === "provider-threw");
+	assert.equal(refused.length, 1, "one failure asked twice is one fact about one style");
+	assert.equal(refused[0]?.key, "acme.boom");
+	assert.match(refused[0]?.detail ?? "", /preview exploded/, "the report carries the cause");
+	assert.match(refused[0]?.detail ?? "", /preview/, "and the callback that failed");
+	assert.match(refused[0]?.detail ?? "", /literal/, "and what the menu draws instead");
+	assert.deepEqual(lineValues(shell), [
+		["acme", "boom"],
+		["acme", "fine"],
+	], "the value keeps its place, and its sibling is untouched");
+	assert.deepEqual(reportOf("acme").refused.filter((entry) => entry.code !== "provider-threw"), [], "nothing else was refused");
+});
+
+test("a preview answering anything but { title, sample } loses only its picture and is reported", () => {
+	const shell = shellFor("acme");
+	const answers: unknown[] = [
+		"just a string",
+		{ title: "no sample" },
+		{ sample: "no title" },
+		{ title: 1, sample: "wrong types" },
+		// A payload from a schema this contract does not know: no `title`/`sample`, so it is malformed
+		// by the one rule and there is no second vocabulary to name it with.
+		{ schemaVersion: 2, blocks: ["future shape"] },
+	];
+	for (const [index, answer] of answers.entries()) {
+		shell.cardStyles.register(
+			style(`acme.bad-preview-${index}`, `bad preview ${index}`, {
+				preview: (() => answer) as unknown as () => RowPreview,
+			}),
+		);
+	}
+
+	for (const [index] of answers.entries()) {
+		const live = selectedStyleOf(shell, `acme.bad-preview-${index}`);
+		assert.doesNotThrow(() => cardStylePreview(live));
+		assert.equal(cardStylePreview(live), undefined, "a malformed answer is no picture");
+	}
+
+	const refused = reportOf("acme").refused.filter((entry) => entry.code === "provider-threw");
+	assert.equal(refused.length, answers.length, "one report per style, naming each answer");
+	for (const entry of refused) {
+		assert.match(entry.detail ?? "", /title, sample/, "the report says the shape that was asked for");
+	}
+	assert.match(refused[4]?.detail ?? "", /an object/, "an unknown payload is printed, not inspected further");
+	assert.equal(lineValues(shell).length, answers.length, "every value keeps its place on the line");
 });
 
 // ---------------------------------------------------------------------------------------------
