@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: 4f2e56f
+verified: ecbce63
 status: draft
 ---
 
@@ -42,8 +42,7 @@ another job's workspace and is not carried over.
 `package.json` declares `prepack: npm run build`, so `npm pack` and `npm publish` build
 `dist/` first from any state. Without that hook a publish from a clean tree ships
 `package.json`, `README.md` and `LICENSE` only, and `exports` then point at files the
-tarball does not contain: that is how `0.1.0` was published empty before this guard
-existed. A by-hand publish must keep the hook in place, because it bypasses
+tarball does not contain. A by-hand publish must keep the hook in place, because it bypasses
 `release-preflight` and its `dist/` check.
 
 ## One-time setup (owner)
@@ -72,8 +71,8 @@ never move or delete a tag without an explicit decision.
 
 ## Name availability
 
-`pi-gentle-shell-api` is taken by this package: `0.1.0` was published by hand and empty, before this
-workflow and its `prepack` guard existed (L2, L3 of the feature document), and it never carried a tag,
+`pi-gentle-shell-api` is taken by this package: `latest` answers `0.1.0`, published by hand, and that
+tarball carries `dist/` (117 files, 57 `.d.ts`) because `prepack` built it. No tag carries `0.1.0`,
 so the next version is the first release this repository cuts. The earlier name
 `pi-gentle-shell-contract` was free when checked (`npm view pi-gentle-shell-contract` answered `E404`,
 2026-12-11, open question O5) and stays unpublished: nothing to deprecate and no redirect to keep

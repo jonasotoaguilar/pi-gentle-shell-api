@@ -2,12 +2,27 @@
   "name": "pi-gentle-shell-api",
   "version": "0.1.0",
   "description": "A dependency-free contribution protocol for Gentle Shell plugins, inlined at build time.",
+  "keywords": [
+    "gentle-shell",
+    "gentle-ai",
+    "pi",
+    "pi-coding-agent",
+    "plugin-api",
+    "contribution-protocol",
+    "contract",
+    "typescript"
+  ],
   "type": "module",
   "license": "MIT",
+  "author": "Jonathan Soto <jonasotoaguilar@gmail.com>",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jonasotoaguilar/pi-gentle-shell-api.git"
   },
+  "bugs": {
+    "url": "https://github.com/jonasotoaguilar/pi-gentle-shell-api/issues"
+  },
+  "homepage": "https://github.com/jonasotoaguilar/pi-gentle-shell-api#readme",
   "engines": {
     "node": ">=22.18.0"
   },

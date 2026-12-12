@@ -7,7 +7,7 @@ sources:
   - src/adopt.ts
   - src/reader.ts
   - package.json
-verified: 5accd3f
+verified: ecbce63
 status: draft
 ---
 
@@ -22,7 +22,7 @@ know what replaced it.
 `pi-gentle-shell-contract` was published once, by hand, at `0.1.0`, and the tarball carried
 `package.json`, `README.md` and `LICENSE` only: `files` said `dist/`, `dist/` is ignored, and nothing
 built it before packing. The name is unpublished and stays unpublished, so there is nothing to
-deprecate and no redirect to keep alive. The package is **`pi-gentle-shell-api`**, and its entries are:
+deprecate and no redirect to keep alive. The package is **`pi-gentle-shell-api`** (published, `latest` at `0.1.0`), and its entries are:
 
 | Entry | Use it from | What it carries |
 | --- | --- | --- |

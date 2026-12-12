@@ -54,7 +54,7 @@ Evidence:
 ## Requirements
 
 The numbered requirements are the specs `S1` to `S12` in
-[`odd/tasks/shell-contract-package.md`](../odd/tasks/shell-contract-package.md). That
+[`odd/tasks/shell-api-package.md`](../odd/tasks/shell-api-package.md). That
 file is the single source; this document does not copy them.
 
 ## Success measures
@@ -70,7 +70,7 @@ plugin adopts the package.
 | No host reads the box, and no installed host exposes an additive seam either | The package could ship with no consumer, and its forwarder would be inert | `./forward` defines `ShellSeams` and is tested with fake seams; a Gentle Shell change is required to implement it (S9 reworded, [ADR 0002](adr/0002-collision-rules-from-b-over-a.md)) |
 | N inlined copies each hold state | Duplicated timers or caches | S5, [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md) |
 | The PR #3248 contract was closed unmerged | Its semantics may have been rejected for a reason we do not know | Ask upstream before freezing v1 (open question) |
-| `pi-gentle-shell-contract` may be taken on npm | Publication blocked | Checked 2026-12-11: the name is free (O5 resolved). |
+| The npm name may be taken | Publication blocked | Resolved: the package is published as `pi-gentle-shell-api`, `latest` at `0.1.0`; the earlier name `pi-gentle-shell-contract` is unpublished and stays that way (O5). |
 
 ## Open questions
 

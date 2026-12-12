@@ -1,12 +1,12 @@
-# shell-contract-package
+# shell-api-package
 
-Feature: the `pi-gentle-shell-contract` npm package, a dependency-free contribution protocol that a plugin project consumes as a devDependency and inlines at build time, so several plugins can add rows and sidebar sections to Gentle Shell without colliding.
+Feature: the `pi-gentle-shell-api` npm package, a dependency-free contribution protocol that a plugin project consumes as a devDependency and inlines at build time, so several plugins can add rows and sidebar sections to Gentle Shell without colliding.
 Worktree: this repository (main checkout). Branch work: create `feat/*` branches; nothing is pushed until the owner says so.
 Source of truth for behavior: `reference/` (frozen snapshots, see `reference/README.md`). Do not edit it.
 
 ## Specs
 
-- **S1** The package is consumed by a plugin project as a **devDependency**, and the plugin's published `package.json` keeps `dependencies: {}`. After the plugin's build, no bare import of `pi-gentle-shell-contract` survives in the plugin's `dist/`: the contract code is inline. Verified on a packed plugin built in a scratch directory.
+- **S1** The package is consumed by a plugin project as a **devDependency**, and the plugin's published `package.json` keeps `dependencies: {}`. After the plugin's build, no bare import of `pi-gentle-shell-api` survives in the plugin's `dist/`: the contract code is inline. Verified on a packed plugin built in a scratch directory.
 - **S2** The main entry is a **leaf**: no `node:fs`, no Pi API, no Gentle Shell internals, no runtime dependencies. File reading (`plugins.json`) stays in the host; the package ships only the pure parser.
 - **S3** The meeting point is `globalThis[Symbol.for("gentle-pi.contributions/v1")]`, a `Map<string, Contribution>`, contract version `1`. A foreign package that fills the box with only the symbol and a plain `Map` is **adopted**, never replaced.
 - **S4** A contribution id is `<owner>.<name>`, equals its map key, and its owner equals the id prefix. A later `set` for an id that already holds a different contribution is **refused**: the first value stays, and the read reports `duplicate-id`. Stored entries are never mutated by a read.
@@ -31,7 +31,7 @@ Route: inline by default; delegate only when a mechanism trigger fires. Test-fir
 | T4 | S5 | The N-copies test: evaluate the built module N times with fresh instances; assert one box, one wrapper, ids survive, and a grep of exported paths finds no module-scope mutable state | inline | d2b3ed4 |
 | T5 | S7 | Port the pure half of `plugin-order.ts` (`PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile`, `PluginOrderReason`) with its tests; leave `readPluginOrder` and the config-home resolver out | inline | d1f6f0a |
 | T6 | S9 | Define `ShellSeams`, build `forwardToShellApi` as the `./forward` entry, tested with fake seams (guarded callbacks, unsupported payloads, disposers, no box writes, only the two seam methods touched) | inline | 00beb7d |
-| T7 | S1 | Packed-artifact test: `npm pack`, install into a scratch plugin project, bundle it with a dev bundler, assert no bare `pi-gentle-shell-contract` import in the output and that a contribution round-trips | inline | ea52bf3 |
+| T7 | S1 | Packed-artifact test: `npm pack`, install into a scratch plugin project, bundle it with a dev bundler, assert no bare `pi-gentle-shell-api` import in the output and that a contribution round-trips | inline | ea52bf3 |
 | T8 | S11 | CI workflow, the three release hook scripts, and `actionlint` clean (already drafted; verify and finish) | inline | 922a80d |
 | T9 | S12 | Docs sync: run `docs-check`, fix stale `verified`, record ADRs for any decision T1-T7 settles | inline | 3a6489f |
 
@@ -41,7 +41,7 @@ Route: inline by default; delegate only when a mechanism trigger fires. Test-fir
 - **O2** Should `captureUiSetters` / `replacedUiSetters` (monkey-patch detection from the PR #3248 audit) ship? Recommended: no, it is Pi-specific and belongs to the host's `/gentle:plugins` audit.
 - **O3** `plugin-audit.ts` `buildPluginAudit` / `formatPluginAudit` are pure and could ship as `./audit`. Decide after T5 whether a plugin author needs them.
 - **O4** Node floor. A plugin project may be on older Node; the package ships compiled JS, so its `engines` can be wider. The repository's own tests need Node with native type stripping (`>=22.18`). Decide with the owner. **Resolved 2026-12-11 (owner): `engines.node` is `>=22.18.0`.**
-- **O5** Package name availability on npm (`pi-gentle-shell-contract`) is unchecked. **Resolved 2026-12-11: `npm view pi-gentle-shell-contract` returns E404, the name is free.**
+- **O5** Package name availability on npm is unchecked. **Resolved 2026-12-12: the package is published as `pi-gentle-shell-api` (`latest` `0.1.0`, published by hand). The earlier name `pi-gentle-shell-contract` answered `E404` on 2026-12-11, so the rename cost nothing.**
 - **O6** First-wins only starts once the box has been adopted by `contributionSlot()`: a plugin that writes a bare `Map` under the symbol and `set`s before adoption can still be overwritten by a later bare `set`, with nothing recorded. PR #3248 documented this as a limit. Decide in T2/T3 whether the package can close it (for example by making `contribute()` the only supported write path and testing a bare-Map writer explicitly) or must keep it as a documented limit that S4 does not cover. **Resolved 2026-12-11 (T3): closed for the `contribute()` path, which always adopts the box; a bare-Map writer outside `contribute()` stays a documented limit, pinned by a test.**
 
 ## Log

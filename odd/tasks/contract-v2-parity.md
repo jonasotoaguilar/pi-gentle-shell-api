@@ -1,6 +1,6 @@
 # contract-v2-parity
 
-Feature: turn `pi-gentle-shell-contract` into the reusable shell API the plugins copy into their
+Feature: turn `pi-gentle-shell-api` into the reusable shell API the plugins copy into their
 builds, with parity against the API in `odd-worktree` and a collision model that cannot merge or
 duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 
