@@ -193,7 +193,8 @@ what attaches today.
 
 The `gentle-pi.contributions/v1` box stays readable for one major so nothing breaks in silence;
 The earlier package `pi-gentle-shell-contract` (`0.0.0-stage`, `0.1.0`, `0.1.1`) was unpublished by
-the owner, so there is nothing to deprecate: this package starts at `0.1.0` under its new name.
+the owner, so there is nothing to deprecate: this package starts at `0.1.0` under its new name,
+`pi-gentle-shell-api`, which is what npm `latest` answers.
 
 ## Open risks
 

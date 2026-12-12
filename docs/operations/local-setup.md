@@ -44,7 +44,7 @@ npm run typecheck && npm test && npm run pack:check && npm run docs:check
 - `npm test` rebuilds `dist/`, because the packed-artifact test installs a real tarball.
 - `prepack` builds `dist/` before `npm pack` and `npm publish`, so packing from a clean
   tree still ships the code; without it the tarball is `package.json`, `README.md` and
-  `LICENSE` only. This is why `0.1.0` was published empty.
+  `LICENSE` only, and `exports` then point at files the tarball does not carry.
 - `tests/packed-artifact.test.ts` creates scratch projects under the system temp directory and removes them; it needs `tar` on the PATH.
 - `docs:check` counts uncommitted changes too: a document whose `sources` include a file you have edited or added but not committed is reported stale, so a documentation pass verifies at the commit that carries the change it describes.
 - `reference/` is a frozen snapshot of the PR #3248 contract. Never edit it.

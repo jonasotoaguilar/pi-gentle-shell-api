@@ -8,7 +8,9 @@ host-side entries.
 
 It exposes six entries: `.` (the v1 write side), `./contract` (v2: `createShellApi({ owner })`),
 `./adopt` (deliver registrations to a host's `ShellHost` seam), `./bridge` (attach to Gentle Shell's
-own extension surface), and the v1 host side `./reader` and `./forward`, which stay readable.
+own extension surface), and the v1 host side `./reader` and `./forward`, which stay readable. It is
+published as [`pi-gentle-shell-api`](https://www.npmjs.com/package/pi-gentle-shell-api), `latest` at
+`0.1.0`.
 
 ## Start here
 
@@ -22,6 +24,7 @@ own extension surface), and the v1 host side `./reader` and `./forward`, which s
 | Feature | What it does |
 | --- | --- |
 | [contribution-contract](features/contribution-contract/README.md) | The v1 box, the ids, the refusal codes, the declared order and the forwarder to the seam this package defines — and how the v2 contract sits beside it. |
+| [usage](features/contribution-contract/usage.md) | How a plugin project installs and inlines the package, what each of the six entries offers, and what a host arms. |
 
 ## Decisions
 
@@ -40,7 +43,7 @@ own extension surface), and the v1 host side `./reader` and `./forward`, which s
 | [local-setup](operations/local-setup.md) | Requirements, the npm scripts and the full gate. |
 | [config](operations/config.md) | The entries, the shared slots, the config home, the `selections` document and the `plugins.json` shape. |
 | [errors](operations/errors.md) | The eight issue codes, order reasons and callback degradation. |
-| [migration](operations/migration.md) | The published name, the v1 → v2 move, and what a host does with an old box. |
+| [migration](operations/migration.md) | The rename from `pi-gentle-shell-contract`, the v1 → v2 move, and what a host does with an old box. |
 | [release](operations/release.md) | How an owner-triggered release is cut. |
 
 ## Out of scope
