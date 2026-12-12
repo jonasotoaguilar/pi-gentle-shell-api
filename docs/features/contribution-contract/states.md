@@ -6,7 +6,7 @@ sources:
   - src/slot.ts
   - src/reader.ts
   - tests/plugin-contract.test.ts
-verified: 54cfaf2
+verified: d06108b
 status: draft
 ---
 

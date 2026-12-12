@@ -5,7 +5,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-contract.ts
   - src/slot.ts
   - tests/n-copies.test.ts
-verified: 54cfaf2
+verified: d06108b
 status: draft
 ---
 

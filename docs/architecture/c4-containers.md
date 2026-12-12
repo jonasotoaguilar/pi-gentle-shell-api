@@ -5,7 +5,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/**
   - src/**
   - package.json
-verified: 54cfaf2
+verified: d06108b
 status: draft
 ---
 
