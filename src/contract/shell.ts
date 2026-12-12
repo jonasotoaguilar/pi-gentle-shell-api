@@ -6,6 +6,7 @@
 // so a plugin built against a newer contract fails at once instead of halfway
 // through a render.
 
+import { cardStyleValues, registerCardStyle } from "./card-styles.ts";
 import { messageDesignLines, registerMessageDesigns } from "./message-designs.ts";
 import { nameConflictsOf } from "./names.ts";
 import { assertOwner } from "./owner.ts";
@@ -15,8 +16,10 @@ import { repaint } from "./repaint.ts";
 import { registerRows, rowIssuesOf } from "./rows.ts";
 import { registerSection, sectionIssuesOf } from "./sections.ts";
 import { registerToolDesigns } from "./tool-designs.ts";
-import { resolveMessageDesignSelection, resolveToolDesignSelection } from "./selections.ts";
+import { resolveCardStyleSelection, resolveMessageDesignSelection, resolveToolDesignSelection } from "./selections.ts";
 import type {
+	CardStyleInput,
+	CardStylesSurface,
 	MessageDesignInput,
 	MessageDesignsSurface,
 	OwnerReport,
@@ -64,6 +67,13 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		register: (input: MessageDesignInput | readonly MessageDesignInput[]) => registerMessageDesigns(owner, input),
 		resolve: (customType: string) => resolveMessageDesignSelection(customType),
 	});
+	// A card style is one value on the host's own `Card style` line, so the surface also answers which
+	// values the host paints there: two owners' styles both appear, in the contract's order.
+	const cardStyles: CardStylesSurface = Object.freeze({
+		register: (input: CardStyleInput) => registerCardStyle(owner, input),
+		resolve: () => resolveCardStyleSelection(),
+		lines: () => cardStyleValues(),
+	});
 	return Object.freeze({
 		owner,
 		contract: CONTRACT_VERSION,
@@ -72,6 +82,7 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		sections,
 		toolDesigns,
 		messageDesigns,
+		cardStyles,
 		// The frame request carries no owner: the handles of every plugin in this process ask the one
 		// host seam for one process-wide frame, so one frame paints everyone. That is the feature, not
 		// a collision: a plugin that asks second still gets its change on screen.

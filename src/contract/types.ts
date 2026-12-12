@@ -127,6 +127,7 @@ export interface ShellApi {
 	readonly sections: SectionsSurface;
 	readonly toolDesigns: ToolDesignsSurface;
 	readonly messageDesigns: MessageDesignsSurface;
+	readonly cardStyles: CardStylesSurface;
 	/**
 	 * Ask the host for one differential frame, so a change is visible now instead of on the next
 	 * unrelated rebuild. It takes no owner: the handle already carries one, and the frame request is
@@ -763,4 +764,109 @@ export interface MessageDesignsSurface {
 	register(input: MessageDesignInput | readonly MessageDesignInput[]): Disposer;
 	/** What paints this custom type right now, read from the user's selection on its line. Never throws. */
 	resolve(customType: string): MessageDesignSelection;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Card styles: the values of the host's one `Card style` line
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What a card style draws with: the width the host MEASURED, plus the pieces of the host's own frame
+ * it extracted once. A style never parses a line back apart and never measures anything itself.
+ */
+export interface CardStyleContext {
+	readonly width: number;
+	/** The card's title as the host printed it, without the glyph; absent when it had none. */
+	readonly title?: string;
+	/** The right-aligned hint as the host printed it, e.g. `ctrl+o`; absent when it had none. */
+	readonly hint?: string;
+}
+
+/** One body row of the card the host already drew. */
+export interface CardStyleLineContext extends CardStyleContext {
+	readonly text: string;
+	/** `true` for the first body row of the card, `false` for every continuation row. */
+	readonly first: boolean;
+}
+
+/**
+ * The three functions a style draws with, and the whole of what the host calls. Each one is optional
+ * on its own, but a style declaring none of them would paint nothing and is refused.
+ */
+export interface CardStyleFrame {
+	top?(ctx: CardStyleContext): string;
+	line?(ctx: CardStyleLineContext): string;
+	bottom?(ctx: CardStyleContext): string;
+}
+
+/** What a plugin declares to draw chrome around a card the host already measured and drew. */
+export interface CardStyleInput {
+	/** Unique per owner: the key a re-registration replaces, and the value the user's selection names. */
+	readonly id: string;
+	/** The value a human reads on the one `Card style` line; unique across owners on that line. */
+	readonly label: string;
+	/** The toggle text; it goes through the visible-name policy like every other name. */
+	readonly rowLabel?: string;
+	/** The plugin's INTEGRATIONS line name; it goes through the name policy too. */
+	readonly name?: string;
+	readonly order?: number;
+	readonly frame: CardStyleFrame;
+}
+
+/**
+ * One live style: the declaration plus the identity every resolve and every report needs. A host
+ * paints it, so it carries `owner` and `id`: a refused or dropped frame must land on the report of
+ * the plugin that wrote the callback, never on a stranger's.
+ */
+export interface CardStyle {
+	readonly owner: string;
+	readonly id: string;
+	readonly label: string;
+	readonly rowLabel?: string;
+	readonly name?: string;
+	readonly order?: number;
+	readonly frame: CardStyleFrame;
+}
+
+/**
+ * What draws a card right now. `native` is the host's own framing, `design` the live style the user
+ * selected, and `missing` a selection whose style the plugin withdrew.
+ *
+ * Unlike the tool and message resolvers there is no `not-covered`: the host always paints a
+ * `Card style` line, so this switch cannot fail to exist and the answer set is native / design /
+ * missing and nothing else.
+ */
+export type CardStyleSelection =
+	| { readonly kind: "native" }
+	| { readonly kind: "design"; readonly style: CardStyle }
+	| { readonly kind: "missing"; readonly id: string };
+
+/** One value on the host's `Card style` line, as the host paints it. */
+export interface CardStyleValue {
+	readonly owner: string;
+	readonly id: string;
+	/** The value on the line. */
+	readonly label: string;
+	/** The toggle text, resolved through the name policy, so it is unique on this line. */
+	readonly rowLabel: string;
+}
+
+/** The handle's card-style surface. */
+export interface CardStylesSurface {
+	register(input: CardStyleInput): Disposer;
+	/** Which style draws the card right now, read from the user's selection. Never throws. */
+	resolve(): CardStyleSelection;
+	/** The values the host paints on its `Card style` line, in `(order, owner, id)` order. */
+	lines(): readonly CardStyleValue[];
+}
+
+/**
+ * One card as a host hands it to a style: already measured, already drawn. `lines` is the host's own
+ * body, unchanged, which is what a dropped frame falls back to.
+ */
+export interface CardPaint {
+	readonly width: number;
+	readonly lines: readonly string[];
+	readonly title?: string;
+	readonly hint?: string;
 }

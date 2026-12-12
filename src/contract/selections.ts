@@ -22,13 +22,16 @@
 //
 // The four answers a resolve can give belong to the design modules, which own the lines:
 // `not-covered` (no live design claims the call, asked first: a switch that does not exist cannot
-// carry a selection), `native`, `design`, and `missing` (the selected design was withdrawn). This
-// module is only the seam between those lines and the user's store.
+// carry a selection), `native`, `design`, and `missing` (the selected design was withdrawn). A
+// card-style resolve has no `not-covered`, because the host always paints that one line. This module
+// is only the seam between those lines and the user's store.
 
+import { selectCardStyle } from "./card-styles.ts";
 import { describeValue, isRecord } from "./input.ts";
 import { selectMessageDesign, selectMessageDesignFollow } from "./message-designs.ts";
 import { selectToolDesign } from "./tool-designs.ts";
 import type {
+	CardStyleSelection,
 	MessageDesignFollow,
 	MessageDesignFollowAnswer,
 	MessageDesignSelection,
@@ -192,4 +195,12 @@ export function resolveMessageDesignSelection(customType: string): MessageDesign
  */
 export function resolveMessageDesignFollow(follow: MessageDesignFollow): MessageDesignFollowAnswer {
 	return selectMessageDesignFollow(follow, (line) => readSelection("tool", line));
+}
+
+/**
+ * Which card style draws the card right now. The one `Card style` line always exists because the host
+ * paints it, so this resolver answers native / design / missing and knows no `not-covered`.
+ */
+export function resolveCardStyleSelection(): CardStyleSelection {
+	return selectCardStyle((key) => readSelection("card-style", key));
 }
