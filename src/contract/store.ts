@@ -36,10 +36,23 @@ import { assertOwner } from "./owner.ts";
 const SCHEMA_VERSION = 1;
 
 /** The env var the original shell api resolved its config home from. */
-const CONFIG_HOME_ENV = "GENTLE_PI_CONFIG_HOME";
+export const CONFIG_HOME_ENV = "GENTLE_PI_CONFIG_HOME";
 
 /** The directory the shell api owns inside the config home: one file per owner. */
-const STORE_DIRECTORY = "gentle-shell";
+export const STORE_DIRECTORY = "gentle-shell";
+
+/**
+ * What the config home is resolved from. Every field is injectable so a caller (and a test) can name
+ * the environment it means, and the bridge reuses this one rule instead of carrying a second one.
+ */
+export interface ConfigHomeInput {
+	/** The directory itself. Wins over the environment so a host can hand its own value down. */
+	readonly configHome?: string;
+	/** Environment to read {@link CONFIG_HOME_ENV} from. Defaults to the live process. */
+	readonly env?: Readonly<Record<string, string | undefined>>;
+	/** Home directory the default is built from. Defaults to the live user's home. */
+	readonly homeDir?: string;
+}
 
 /** Why one access to an owner's file could not be honoured. */
 export type StoreProblemKind =
@@ -88,7 +101,7 @@ export interface StoreSurface {
  */
 export function createStoreSurface(owner: string, options: StoreSurfaceOptions = {}): StoreSurface {
 	assertOwner(owner);
-	const path = storePath(owner, resolveConfigHome(options.configHome));
+	const path = storePath(owner, resolveConfigHome({ configHome: options.configHome }));
 	// Only diagnostics live in memory: no file content is cached, so a write this
 	// process did not make is still visible on the next read.
 	const problems: StoreProblem[] = [];
@@ -224,15 +237,20 @@ function isSerialisable(value: unknown): boolean {
  * The config home: the injectable option first, then the env var the original shell api read, then
  * the host's default. Only the empty string counts as unset, so a value is used as given.
  */
-function resolveConfigHome(option: string | undefined): string {
-	if (option !== undefined && option.length > 0) return option;
-	const fromEnvironment = process.env[CONFIG_HOME_ENV];
+export function resolveConfigHome(input: ConfigHomeInput = {}): string {
+	if (input.configHome !== undefined && input.configHome.length > 0) return input.configHome;
+	const fromEnvironment = (input.env ?? process.env)[CONFIG_HOME_ENV];
 	if (fromEnvironment !== undefined && fromEnvironment.length > 0) return fromEnvironment;
-	return join(homedir(), ".pi", "gentle-ai");
+	return join(input.homeDir ?? homedir(), ".pi", "gentle-ai");
+}
+
+/** The directory this package owns inside a resolved config home: one file per owner. */
+export function storeDirectory(configHome: string): string {
+	return resolve(configHome, STORE_DIRECTORY);
 }
 
 function storePath(owner: string, configHome: string): string {
-	const directory = resolve(configHome, STORE_DIRECTORY);
+	const directory = storeDirectory(configHome);
 	const path = join(directory, `${owner}.json`);
 	// Defence in depth over `assertOwner`: the owner is one path segment, so his file is a direct
 	// child of the directory even if that rule ever changes.

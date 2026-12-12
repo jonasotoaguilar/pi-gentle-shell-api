@@ -238,8 +238,24 @@ test("the packed tarball ships dist, package.json, README and LICENSE only, with
 	}
 	const manifest = JSON.parse(
 		execFileSync("tar", ["-xzOf", scratchDir().tarball, "package/package.json"], { encoding: "utf8" }),
-	) as { dependencies?: Record<string, string> };
+	) as {
+		dependencies?: Record<string, string>;
+		exports?: Record<string, { types?: string; default?: string }>;
+	};
 	assert.deepEqual(Object.keys(manifest.dependencies ?? {}), [], "the packed package.json must declare no runtime dependency");
+	// Every entry point the manifest advertises must be a file the tarball really carries: a
+	// dangling `exports` path is exactly how `0.1.0` shipped a package with no code (L2).
+	for (const [entry, targets] of Object.entries(manifest.exports ?? {})) {
+		assert.ok(entry.startsWith("."), `${entry} must be a subpath entry`);
+		for (const target of [targets.types, targets.default]) {
+			assert.ok(target !== undefined, `${entry} must declare both a types and a default target`);
+			assert.ok(
+				paths.includes(target.replace(/^\.\//u, "")),
+				`${entry} points at ${target}, which the tarball must ship`,
+			);
+		}
+	}
+	assert.ok("./bridge" in (manifest.exports ?? {}), "the host-side ./bridge entry must be exported");
 });
 
 test("both scratch plugins keep dependencies empty and bundle the contract inline", () => {
