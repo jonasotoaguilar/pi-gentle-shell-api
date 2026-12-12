@@ -70,7 +70,7 @@ plugin adopts the package.
 | No host reads the box, and no installed host exposes an additive seam either | The package could ship with no consumer, and its forwarder would be inert | `./forward` defines `ShellSeams` and is tested with fake seams; a Gentle Shell change is required to implement it (S9 reworded, [ADR 0002](adr/0002-collision-rules-from-b-over-a.md)) |
 | N inlined copies each hold state | Duplicated timers or caches | S5, [ADR 0004](adr/0004-state-only-in-symbol-for-slots.md) |
 | The PR #3248 contract was closed unmerged | Its semantics may have been rejected for a reason we do not know | Ask upstream before freezing v1 (open question) |
-| `pi-shell-contract` may be taken on npm | Publication blocked | O5, check before T1 |
+| `pi-shell-contract` may be taken on npm | Publication blocked | Checked 2026-12-11: the name is free (O5 resolved). |
 
 ## Open questions
 

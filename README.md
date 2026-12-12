@@ -6,7 +6,7 @@ published plugin keeps `dependencies: {}`. Several plugins can then add rows and
 sidebar sections to Gentle Shell's customize panel and sidebar without colliding
 with each other, because they all speak the same contract.
 
-> **Status: implemented, unreleased (`0.0.0`).** The contract, the reader, the
+> **Status: implemented, unreleased (`0.1.0`).** The contract, the reader, the
 > order parser and the forwarder are built and tested. **No installed Gentle Shell
 > reads the box or implements the forwarder's seams yet**, so a plugin's contribution
 > only appears once a host does; see [Host integration](#host-integration).
