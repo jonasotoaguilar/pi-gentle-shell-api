@@ -12,7 +12,7 @@ status: draft
 # Identity and collisions
 
 Why this document exists: `0.1.1` keys contributions by a bare `id` and has no policy for the
-names a human reads. The original shell API in `odd-worktree` keys by a bare `id` too, protects
+names a human reads. The shell API plugins used before keys by a bare `id` too, protects
 its own lines with a hardcoded list, and leaves every visible name (`section.title`,
 `row.label`, `category`, store file) unguarded. Both are wrong in the same way: identity is
 inferred and visible names have no owner.
@@ -22,7 +22,7 @@ inferred and visible names have no owner.
 **An owner is declared once and travels with every registration.**
 
 ```ts
-const shell = createShellApi({ owner: "pi-odd-workspace", contract: 2 });
+const shell = createShellApi({ owner: "acme-tools", contract: 2 });
 ```
 
 `owner` is a stable, reverse-DNS-ish string chosen by the plugin. The library never infers it:
