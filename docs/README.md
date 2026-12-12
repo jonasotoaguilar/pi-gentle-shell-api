@@ -1,6 +1,6 @@
-# pi-shell-contract — documentation
+# pi-gentle-shell-contract — documentation
 
-`pi-shell-contract` is the contribution protocol Gentle Shell plugins use to add
+`pi-gentle-shell-contract` is the contribution protocol Gentle Shell plugins use to add
 rows, sidebar sections, palette commands and header rows without colliding. It is
 consumed as a devDependency and inlined at build, so what a plugin publishes has no
 runtime dependency on it.

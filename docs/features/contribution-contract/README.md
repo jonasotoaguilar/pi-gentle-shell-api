@@ -6,7 +6,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/**
-verified: d06108b
+verified: fcb86fc
 status: draft
 ---
 
@@ -105,7 +105,7 @@ belongs here as a plain interface (O1, 2026-12-11).
   behaviour is never reached by a refused contribution.
 - **The inlining claim is proven on the tarball.** `tests/packed-artifact.test.ts` (T7)
   packs the package, installs it into two scratch plugin projects, bundles both with
-  esbuild, and asserts that no bare `pi-shell-contract` or `node:` specifier survives and
+  esbuild, and asserts that no bare `pi-gentle-shell-contract` or `node:` specifier survives and
   that the two inlined copies share one box.
 
 ## Files

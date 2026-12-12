@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - package.json
   - tests/packed-artifact.test.ts
-verified: d06108b
+verified: fcb86fc
 status: draft
 ---
 
@@ -25,7 +25,7 @@ dependencies.
 
 ## Decision
 
-We will publish `pi-shell-contract` as an npm package that a plugin project lists in
+We will publish `pi-gentle-shell-contract` as an npm package that a plugin project lists in
 `devDependencies`. The plugin's build inlines it, and the plugin's published
 `package.json` keeps `dependencies: {}`. Shared runtime state lives in a `Symbol.for`
 slot, so N inlined copies still meet in one place.
@@ -49,7 +49,7 @@ slot, so N inlined copies still meet in one place.
 `tests/packed-artifact.test.ts` (T7) checks the claim on the real tarball, not on `src/`:
 it runs `npm pack`, installs the tarball as a devDependency of two scratch plugin
 projects (`acme-one`, `acme-two`), bundles each with esbuild (a devDependency of this
-repository, never a runtime dependency), and asserts that no bare `pi-shell-contract`
+repository, never a runtime dependency), and asserts that no bare `pi-gentle-shell-contract`
 specifier and no `node:` specifier survives in either bundle, that both plugin
 manifests keep `dependencies: {}` and publish only `dist/`, and that the two inlined
 copies meet in one `Symbol.for` box and round-trip through the installed reader. The

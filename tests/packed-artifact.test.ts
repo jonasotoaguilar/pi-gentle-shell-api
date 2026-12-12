@@ -3,7 +3,7 @@
 // `npm pack` produces the tarball a plugin project installs. The scratch
 // projects here (`acme-one`, `acme-two`) install that tarball as a
 // devDependency, bundle it with a dev bundler, and keep `dependencies: {}`.
-// After bundling, no bare `pi-shell-contract` specifier survives and no `node:`
+// After bundling, no bare `pi-gentle-shell-contract` specifier survives and no `node:`
 // specifier appears, so the contract code is inline. Both bundles meet in the
 // one `Symbol.for` box and the installed reader returns both contributions.
 // Everything lives under `os.tmpdir()` and is removed in `after`.
@@ -21,7 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTRIBUTIONS = Symbol.for("gentle-pi.contributions/v1");
 const ALLOWED_OUTSIDE_DIST = ["LICENSE", "README.md", "package.json"];
 const FORBIDDEN_PREFIXES = ["reference/", "odd/", "docs/", "tests/", "scripts/", "src/"];
-const PACKAGE = "pi-shell-contract";
+const PACKAGE = "pi-gentle-shell-contract";
 const TSC = join(ROOT, "node_modules", "typescript", "bin", "tsc");
 
 type SymbolHolder = { [key: symbol]: unknown };
@@ -81,7 +81,7 @@ function pluginManifest(name: string, tarball: string): string {
 	return `${JSON.stringify(manifest, null, "\t")}\n`;
 }
 
-const SOURCE_ONE = `import { contribute } from "pi-shell-contract";
+const SOURCE_ONE = `import { contribute } from "pi-gentle-shell-contract";
 
 export { contribute };
 
@@ -98,7 +98,7 @@ export function register(): void {
 }
 `;
 
-const SOURCE_TWO = `import { contribute } from "pi-shell-contract";
+const SOURCE_TWO = `import { contribute } from "pi-gentle-shell-contract";
 
 export { contribute };
 
@@ -119,10 +119,10 @@ export function register(): void {
 }
 `;
 
-const CONSUMER = `import { contribute } from "pi-shell-contract";
-import type { Contribution } from "pi-shell-contract";
-import { readContributions } from "pi-shell-contract/reader";
-import { forwardToShellApi } from "pi-shell-contract/forward";
+const CONSUMER = `import { contribute } from "pi-gentle-shell-contract";
+import type { Contribution } from "pi-gentle-shell-contract";
+import { readContributions } from "pi-gentle-shell-contract/reader";
+import { forwardToShellApi } from "pi-gentle-shell-contract/forward";
 
 const contribution: Contribution = {
 	id: "acme-one.typed",
@@ -202,7 +202,7 @@ function bundlePath(project: Project): string {
 }
 
 before(async () => {
-	const root = mkdtempSync(join(tmpdir(), "pi-shell-contract-packed-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-packed-"));
 	scratchRoot = root;
 	assert.ok(existsSync(TSC), `the repository's typescript must exist at ${TSC}`);
 	const packed = execFileSync("npm", ["pack", "--pack-destination", root, "--json", "--ignore-scripts"], {
