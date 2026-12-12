@@ -34,3 +34,4 @@ export {
 	setSectionVisibilityOverride,
 } from "./sections.ts";
 export type * from "./types.ts";
+export type * from "./host.ts";

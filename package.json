@@ -25,6 +25,10 @@
       "types": "./dist/bridge/index.d.ts",
       "default": "./dist/bridge/index.js"
     },
+    "./adopt": {
+      "types": "./dist/adopt.d.ts",
+      "default": "./dist/adopt.js"
+    },
     "./reader": {
       "types": "./dist/reader.d.ts",
       "default": "./dist/reader.js"
