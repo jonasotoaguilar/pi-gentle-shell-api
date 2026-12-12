@@ -3,7 +3,7 @@
 // `npm pack` produces the tarball a plugin project installs. The scratch
 // projects here (`acme-one`, `acme-two`) install that tarball as a
 // devDependency, bundle it with a dev bundler, and keep `dependencies: {}`.
-// After bundling, no bare `pi-gentle-shell-contract` specifier survives and no `node:`
+// After bundling, no bare `pi-gentle-shell-api` specifier survives and no `node:`
 // specifier appears, so the contract code is inline. Both bundles meet in the
 // one `Symbol.for` box and the installed reader returns both contributions.
 // Everything lives under `os.tmpdir()` and is removed in `after`.
@@ -21,7 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTRIBUTIONS = Symbol.for("gentle-pi.contributions/v1");
 const ALLOWED_OUTSIDE_DIST = ["LICENSE", "README.md", "package.json"];
 const FORBIDDEN_PREFIXES = ["reference/", "odd/", "docs/", "tests/", "scripts/", "src/"];
-const PACKAGE = "pi-gentle-shell-contract";
+const PACKAGE = "pi-gentle-shell-api";
 const TSC = join(ROOT, "node_modules", "typescript", "bin", "tsc");
 
 type SymbolHolder = { [key: symbol]: unknown };
@@ -81,7 +81,7 @@ function pluginManifest(name: string, tarball: string): string {
 	return `${JSON.stringify(manifest, null, "\t")}\n`;
 }
 
-const SOURCE_ONE = `import { contribute } from "pi-gentle-shell-contract";
+const SOURCE_ONE = `import { contribute } from "pi-gentle-shell-api";
 
 export { contribute };
 
@@ -98,7 +98,7 @@ export function register(): void {
 }
 `;
 
-const SOURCE_TWO = `import { contribute } from "pi-gentle-shell-contract";
+const SOURCE_TWO = `import { contribute } from "pi-gentle-shell-api";
 
 export { contribute };
 
@@ -119,10 +119,10 @@ export function register(): void {
 }
 `;
 
-const CONSUMER = `import { contribute } from "pi-gentle-shell-contract";
-import type { Contribution } from "pi-gentle-shell-contract";
-import { readContributions } from "pi-gentle-shell-contract/reader";
-import { forwardToShellApi } from "pi-gentle-shell-contract/forward";
+const CONSUMER = `import { contribute } from "pi-gentle-shell-api";
+import type { Contribution } from "pi-gentle-shell-api";
+import { readContributions } from "pi-gentle-shell-api/reader";
+import { forwardToShellApi } from "pi-gentle-shell-api/forward";
 
 const contribution: Contribution = {
 	id: "acme-one.typed",
@@ -202,7 +202,7 @@ function bundlePath(project: Project): string {
 }
 
 before(async () => {
-	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-packed-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-packed-"));
 	scratchRoot = root;
 	assert.ok(existsSync(TSC), `the repository's typescript must exist at ${TSC}`);
 	const packed = execFileSync("npm", ["pack", "--pack-destination", root, "--json", "--ignore-scripts"], {
@@ -231,15 +231,31 @@ test("the packed tarball ships dist, package.json, README and LICENSE only, with
 	const dist = paths.filter((path) => path.startsWith("dist/"));
 	assert.ok(dist.length > 0, "the tarball must carry the built dist/");
 	for (const path of dist) {
-		assert.match(path, /^dist\/[a-z-]+\.(?:js|d\.ts)$/, `unexpected file in dist/: ${path}`);
+		assert.match(path, /^dist(?:\/[a-z-]+)*\/[a-z0-9-]+\.(?:js|d\.ts)$/, `unexpected file in dist/: ${path}`);
 	}
 	for (const prefix of FORBIDDEN_PREFIXES) {
 		assert.ok(!paths.some((path) => path.startsWith(prefix)), `the tarball must not ship ${prefix}`);
 	}
 	const manifest = JSON.parse(
 		execFileSync("tar", ["-xzOf", scratchDir().tarball, "package/package.json"], { encoding: "utf8" }),
-	) as { dependencies?: Record<string, string> };
+	) as {
+		dependencies?: Record<string, string>;
+		exports?: Record<string, { types?: string; default?: string }>;
+	};
 	assert.deepEqual(Object.keys(manifest.dependencies ?? {}), [], "the packed package.json must declare no runtime dependency");
+	// Every entry point the manifest advertises must be a file the tarball really carries: a
+	// dangling `exports` path is exactly how `0.1.0` shipped a package with no code (L2).
+	for (const [entry, targets] of Object.entries(manifest.exports ?? {})) {
+		assert.ok(entry.startsWith("."), `${entry} must be a subpath entry`);
+		for (const target of [targets.types, targets.default]) {
+			assert.ok(target !== undefined, `${entry} must declare both a types and a default target`);
+			assert.ok(
+				paths.includes(target.replace(/^\.\//u, "")),
+				`${entry} points at ${target}, which the tarball must ship`,
+			);
+		}
+	}
+	assert.ok("./bridge" in (manifest.exports ?? {}), "the host-side ./bridge entry must be exported");
 });
 
 test("both scratch plugins keep dependencies empty and bundle the contract inline", () => {

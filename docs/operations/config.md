@@ -19,9 +19,9 @@ The package reads **no environment variable and no file**. Everything below is h
 
 | Import | Side | Contents |
 | --- | --- | --- |
-| `pi-gentle-shell-contract` | Plugin (a leaf) | `CONTRACT_VERSION`, `CONTRIBUTIONS`, `contribute()` and the types. |
-| `pi-gentle-shell-contract/reader` | Host | `contributionSlot`, `readContributions`, `readContributionReport`, `setContributionReporter`, `guard`, `PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile` and the types. |
-| `pi-gentle-shell-contract/forward` | Host | `forwardToShellApi` and the `ShellSeams` interface a host implements. |
+| `pi-gentle-shell-api` | Plugin (a leaf) | `CONTRACT_VERSION`, `CONTRIBUTIONS`, `contribute()` and the types. |
+| `pi-gentle-shell-api/reader` | Host | `contributionSlot`, `readContributions`, `readContributionReport`, `setContributionReporter`, `guard`, `PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile` and the types. |
+| `pi-gentle-shell-api/forward` | Host | `forwardToShellApi` and the `ShellSeams` interface a host implements. |
 
 `package.json` declares `engines.node >=22.18.0`, `sideEffects: false` and `dependencies: {}`. A plugin lists the package under `devDependencies` and bundles it; its published `package.json` keeps `dependencies: {}`.
 

@@ -1,0 +1,140 @@
+// The diagnostics channel Pi actually owns: `ctx.ui.notify`, never stdout/stderr.
+//
+// Pi renders its diagnostics inside the TUI. An extension that writes to the console instead puts that
+// text in the terminal around Pi's startup — before the TUI takes the screen — where it is easy to
+// miss and impossible to read afterwards. So this module is the only place a bridge problem is
+// reported out of band:
+//
+// - a message produced while a context exists is shown with `ctx.ui.notify(message, level)`
+//   (host coupling: `/home/jona/dev/upstream/gentle-shell/extensions/gentle-shell.ts:1592,1884,2071`
+//   use exactly that call and that level vocabulary);
+// - a message produced before any context exists (module load of a copy, an entry-time failure) is
+//   buffered here and flushed ONCE on the first session that has a UI;
+// - every message stays in the buffer afterwards, so a delivered notice is never shown twice and the
+//   same problem reported again is recognised instead of duplicated.
+//
+// The buffer is process-global on a `Symbol.for` slot for the same reason as the registry: Pi may
+// evaluate this source more than once in one process, and module scope is then per copy. It is
+// bounded, so a plugin that reports the same problem on every call cannot grow it without limit, and
+// identical `message` + `level` pairs are recorded once — a repeated warning is the same fact.
+
+/** The levels Pi's `notify` accepts. Every bridge notice is a problem report: default `warning`. */
+export type NoticeLevel = "info" | "warning" | "error";
+
+export interface NoticeEntry {
+	message: string;
+	level: NoticeLevel;
+	/** `true` once `notify` accepted it; a delivered notice is never delivered twice. */
+	emitted: boolean;
+}
+
+export interface NoticeSnapshot {
+	entries: NoticeEntry[];
+	/** Messages the bound had to evict before they were ever reported, so the loss stays visible. */
+	dropped: number;
+}
+
+interface NoticeState {
+	entries: NoticeEntry[];
+	dropped: number;
+}
+
+/** How many notices are kept. */
+export const MAX_NOTICES = 20;
+
+/**
+ * Process-wide, versioned slot. `v2` plus `bridge` is part of the key, like the registry and the
+ * repaint handler: a future shape takes a new key instead of mutating this one.
+ */
+const NOTICES_KEY: symbol = Symbol.for("gentle-pi.shell-api/v2/bridge/notices");
+
+function noticesHost(): Record<symbol, NoticeState | undefined> {
+	return globalThis as unknown as Record<symbol, NoticeState | undefined>;
+}
+
+/** The process-global notice state, created on first use; a foreign value is replaced. */
+function noticeState(): NoticeState {
+	const host = noticesHost();
+	const existing = host[NOTICES_KEY];
+	if (existing !== undefined && Array.isArray(existing.entries)) {
+		if (typeof existing.dropped !== "number") existing.dropped = 0;
+		return existing;
+	}
+	const created: NoticeState = { entries: [], dropped: 0 };
+	host[NOTICES_KEY] = created;
+	return created;
+}
+
+/**
+ * Record one message for the TUI.
+ *
+ * Identical `message` + `level` pairs are recorded once. When the bound is reached the oldest
+ * already-delivered entry is evicted first, so a message the user has not been shown yet is not the
+ * one that goes; only when every entry is still pending is one dropped (and counted).
+ */
+export function recordNotice(message: string, level: NoticeLevel = "warning"): void {
+	const text = message.trim();
+	if (text === "") return;
+	const state = noticeState();
+	if (state.entries.some((entry) => entry.message === text && entry.level === level)) return;
+
+	if (state.entries.length >= MAX_NOTICES) {
+		const delivered = state.entries.findIndex((entry) => entry.emitted);
+		if (delivered >= 0) state.entries.splice(delivered, 1);
+		else {
+			state.entries.shift();
+			state.dropped += 1;
+		}
+	}
+	state.entries.push({ message: text, level, emitted: false });
+}
+
+/**
+ * Deliver every pending notice through `ui.notify`, once.
+ *
+ * A context without a `notify` (or without a UI at all) delivers nothing and marks nothing, so the
+ * message waits for the next session that can show it. A `notify` that throws leaves that message
+ * pending and keeps the rest of the list intact — a broken UI must not lose diagnostics. Returns how
+ * many notices this call delivered.
+ */
+export function flushNotices(ui: unknown): number {
+	if (typeof ui !== "object" || ui === null) return 0;
+	let notify: unknown;
+	try {
+		notify = (ui as { notify?: unknown }).notify;
+	} catch {
+		return 0;
+	}
+	if (typeof notify !== "function") return 0;
+
+	let delivered = 0;
+	for (const entry of noticeState().entries) {
+		if (entry.emitted) continue;
+		try {
+			// `this` matters: Pi's notify is a method on the UI context.
+			(notify as (message: string, level?: NoticeLevel) => void).call(ui, entry.message, entry.level);
+			entry.emitted = true;
+			delivered += 1;
+		} catch {
+			// Leave it pending: the next session retries it.
+		}
+	}
+	return delivered;
+}
+
+/** A copy of the buffer; callers can never mutate the live state. */
+export function snapshotNotices(): NoticeSnapshot {
+	const state = noticeState();
+	return {
+		entries: state.entries.map((entry) => ({ ...entry })),
+		dropped: state.dropped,
+	};
+}
+
+/**
+ * Test-only seam: forget every buffered notice. The bridge never calls this; a delivered message is
+ * kept for the life of the process.
+ */
+export function resetNoticesForTests(): void {
+	delete noticesHost()[NOTICES_KEY];
+}

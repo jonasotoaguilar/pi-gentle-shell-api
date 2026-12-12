@@ -1,4 +1,4 @@
-# pi-gentle-shell-contract
+# pi-gentle-shell-api
 
 A tiny, dependency-free contribution protocol for Gentle Shell plugins. A plugin
 project adds it as a **devDependency**, the plugin's build **inlines** it, and the
@@ -6,8 +6,8 @@ published plugin keeps `dependencies: {}`. Several plugins can then add rows and
 sidebar sections to Gentle Shell's customize panel and sidebar without colliding
 with each other, because they all speak the same contract.
 
-> **Status: implemented and published (`0.1.1`).** The contract, the reader, the
-> order parser and the forwarder are built and tested. **No installed Gentle Shell
+> **Status: in development, not published yet (first release will be `0.1.0`).** The
+> contract, the reader, the order parser and the forwarder are built and tested. **No installed Gentle Shell
 > reads the box or implements the forwarder's seams yet**, so a plugin's contribution
 > only appears once a host does; see [Host integration](#host-integration).
 > The work is tracked in [`odd/tasks/shell-contract-package.md`](odd/tasks/shell-contract-package.md).
@@ -23,8 +23,8 @@ not, and the semver bump is where a change shows up.
 ## The idea in one screen
 
 ```ts
-// in a plugin project (devDependency: pi-gentle-shell-contract)
-import { contribute } from "pi-gentle-shell-contract";
+// in a plugin project (devDependency: pi-gentle-shell-api)
+import { contribute } from "pi-gentle-shell-api";
 
 contribute({
   id: "my-plugin.rows",          // <owner>.<name>
@@ -35,8 +35,8 @@ contribute({
 ```
 
 ```ts
-// in the host extension (dependency: pi-gentle-shell-contract)
-import { guard, readContributions } from "pi-gentle-shell-contract/reader";
+// in the host extension (dependency: pi-gentle-shell-api)
+import { guard, readContributions } from "pi-gentle-shell-api/reader";
 
 for (const entry of readContributions({ order: ["my-plugin"] })) {
   for (const row of entry.rows ?? []) {
@@ -70,8 +70,8 @@ required before the forwarder has anything to drive. `forwardToShellApi` only ev
 and a broken plugin callback degrades instead of reaching the host (S10).
 
 ```ts
-// in the host extension (dependency: pi-gentle-shell-contract)
-import { forwardToShellApi } from "pi-gentle-shell-contract/forward";
+// in the host extension (dependency: pi-gentle-shell-api)
+import { forwardToShellApi } from "pi-gentle-shell-api/forward";
 
 // The host implements the seam over its own internals; the package only defines it.
 const seams = {
