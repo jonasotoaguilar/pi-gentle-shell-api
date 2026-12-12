@@ -51,9 +51,9 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 | T8 | Designs: tool designs (scope/scopes/follows/resolve), message designs (types/resolve), card styles (id/label/frame) | S2, S5 | worker | |
 | T9 | Transforms: ordered pass, `(order, owner, id)` ties, row origins | S2, S5 | worker | |
 | T10 | Host seam: `ShellHost`, `adopt()` in `./adopt`, unsupported payload reporting | S1, S3 | worker | |
-| T11 | Migration: v1 box read compatibility, `0.1.1` deprecation notes, consumer migration note for `pi-odd-workspace` | S3, S7 | inline | |
+| T11 | Migration: v1 box read compatibility, migration note (the old package name is unpublished, nothing to deprecate), consumer migration note for `pi-odd-workspace` | S3, S7 | inline | |
 | T12 | Docs verified against the tree, `docs:check --strict` green | S6, S7 | inline | |
-| T13 | Release `0.2.0` through `release.yml` (OIDC, provenance) and notify the odd-worktree session | S7 | inline | |
+| T13 | Release `0.1.0` of the renamed package through `release.yml` (OIDC, provenance) and notify the odd-worktree session | S7 | inline | |
 
 Parity oracle: the 911 tests in `odd-worktree/tests/shell-api/` describe the behaviour to
 preserve. Each task ports the tests of the capability it covers, adapted to `(owner, id)` keys,

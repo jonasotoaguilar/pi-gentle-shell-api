@@ -160,7 +160,8 @@ the report says which payloads went unsupported.
 | original bare `id` identity | `(owner, id)`; the prefix disappears from ids |
 
 The `gentle-pi.contributions/v1` box stays readable for one major so nothing breaks in silence;
-`0.1.1` is deprecated with the reason and the replacement version.
+The earlier package `pi-gentle-shell-contract` (`0.0.0-stage`, `0.1.0`, `0.1.1`) was unpublished by
+the owner, so there is nothing to deprecate: this package starts at `0.1.0` under its new name.
 
 ## Open risks
 
