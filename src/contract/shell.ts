@@ -8,8 +8,23 @@
 
 import { nameConflictsOf } from "./names.ts";
 import { assertOwner } from "./owner.ts";
+import { definePage, pageIssuesOf } from "./pages.ts";
 import { CONTRACT_VERSION, shellRegistry } from "./registry.ts";
-import type { OwnerReport, ReplacedEntry, RefusedEntry, ShellApi, ShellApiInput } from "./types.ts";
+import { registerRows, rowIssuesOf } from "./rows.ts";
+import { registerSection, sectionIssuesOf } from "./sections.ts";
+import type {
+	OwnerReport,
+	PageInput,
+	PagesSurface,
+	ReplacedEntry,
+	RefusedEntry,
+	RowProviderInput,
+	RowsSurface,
+	SectionInput,
+	SectionsSurface,
+	ShellApi,
+	ShellApiInput,
+} from "./types.ts";
 
 /**
  * The handle for one plugin. Two calls with the same owner in one process return
@@ -25,9 +40,16 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		);
 	}
 	const owner = input.owner;
+	// The surfaces carry the handle's owner, so a plugin never repeats the identity it declared once.
+	const pages: PagesSurface = Object.freeze({ define: (page: PageInput) => definePage(owner, page) });
+	const rows: RowsSurface = Object.freeze({ register: (provider: RowProviderInput) => registerRows(owner, provider) });
+	const sections: SectionsSurface = Object.freeze({ register: (section: SectionInput) => registerSection(owner, section) });
 	return Object.freeze({
 		owner,
 		contract: CONTRACT_VERSION,
+		pages,
+		rows,
+		sections,
 		report: (): OwnerReport => reportOf(owner),
 	});
 }
@@ -35,8 +57,9 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 /**
  * One owner's diagnostics as a frozen snapshot: a host may paint it and a later
  * registration cannot rewrite what it read. No other owner's registration is
- * copied in, and the name conflicts are derived from the live claim set, so
- * both owners of a collision see the same record as soon as it exists.
+ * copied in, and the name conflicts and unhonoured placements are derived from
+ * the live state, so both owners of a collision see the same record as soon as
+ * it exists and a problem that is gone stops being reported.
  */
 export function reportOf(owner: string): OwnerReport {
 	const log = shellRegistry().logs.get(owner);
@@ -45,7 +68,12 @@ export function reportOf(owner: string): OwnerReport {
 		for (const [surface, count] of log.accepted) accepted[surface] = count;
 	}
 	const replaced: readonly ReplacedEntry[] = Object.freeze((log?.replaced ?? []).map((entry) => Object.freeze({ ...entry })));
-	const refused: readonly RefusedEntry[] = Object.freeze((log?.refused ?? []).map((entry) => Object.freeze({ ...entry })));
+	const refused: readonly RefusedEntry[] = Object.freeze([
+		...(log?.refused ?? []).map((entry) => Object.freeze({ ...entry })),
+		...pageIssuesOf(owner),
+		...rowIssuesOf(owner),
+		...sectionIssuesOf(owner),
+	]);
 	const nameConflicts = Object.freeze(nameConflictsOf(owner).map((conflict) => Object.freeze({ ...conflict })));
 	return Object.freeze({ owner, accepted: Object.freeze(accepted), replaced, refused, nameConflicts });
 }

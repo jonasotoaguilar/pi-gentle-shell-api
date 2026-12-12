@@ -23,6 +23,18 @@ export const SHELL_API = Symbol.for("gentle-pi.shell-api/v2");
 /** The disposer a refusal returns, so a plugin can dispose a registration that never happened. */
 export const noop: Disposer = () => {};
 
+/** The one id rule, quoted in every refusal so a message stands on its own. */
+export const ID_RULE = "an id must be a non-empty string";
+
+/**
+ * The id as a usable key, or `undefined` when the value cannot be one. Every surface reads its id
+ * through this, so `rows.register` and the keyed registry agree on what a key is; the id is half of
+ * every `(owner, id)` key, so an empty one would collide with itself.
+ */
+export function readId(id: unknown): string | undefined {
+	return typeof id === "string" && id.length > 0 ? id : undefined;
+}
+
 /**
  * One stored registration. `token` identifies the registration itself, so a
  * disposer only deletes what it installed and never a value that replaced it.
@@ -128,11 +140,12 @@ export function setEntry(surface: string, owner: string, id: string, value: unkn
 		recordRefusal(owner, surface, id, "invalid-owner", ownerIssue.detail);
 		return noop;
 	}
-	if (typeof id !== "string" || id.length === 0) {
-		recordRefusal(owner, surface, id, "invalid-id", "an id must be a non-empty string");
+	const validId = readId(id);
+	if (validId === undefined) {
+		recordRefusal(owner, surface, id, "invalid-id", ID_RULE);
 		return noop;
 	}
-	return installEntry(surface, owner, id, value);
+	return installEntry(surface, owner, validId, value);
 }
 
 /** Every entry on a surface, in registration order, as values no caller can edit. */

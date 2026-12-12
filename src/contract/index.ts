@@ -9,4 +9,14 @@ export { CONTRACT_VERSION, SHELL_API, entriesOf, setEntry } from "./registry.ts"
 export { checkOwner, assertOwner } from "./owner.ts";
 export { claimName, disambiguate, displayName, nameConflictsOf, registerNamed, release, resolveNames } from "./names.ts";
 export { createShellApi, reportOf } from "./shell.ts";
+export { definePage, resolvePages } from "./pages.ts";
+export { buildRows, registerRows } from "./rows.ts";
+export {
+	RAIL_PARTS,
+	SECTION_TONES,
+	registerSection,
+	renderSections,
+	sectionIssuesOf,
+	setSectionVisibilityOverride,
+} from "./sections.ts";
 export type * from "./types.ts";

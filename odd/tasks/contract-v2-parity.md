@@ -41,12 +41,12 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 
 | ID | Task | Specs | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | Identity: owner validation, `createShellApi({ owner, contract })`, `(owner, id)` slot and registry keys, `replaced` reporting | S3, S4 | inline | |
-| T2 | Visible-name policy: one disambiguation + `name-conflict` rule, applied to titles, names, labels, page titles | S5 | worker | |
+| T1 | Identity: owner validation, `createShellApi({ owner, contract })`, `(owner, id)` slot and registry keys, `replaced` reporting | S3, S4 | worker | `0910161` |
+| T2 | Visible-name policy: one disambiguation + `name-conflict` rule, applied to titles, names, labels, page titles | S5 | worker | `0910161` |
 | T3 | Pages: owned pages, explicit `join`, `host` pages, `unresolved-join`, `categoryPlacement` | S2, S5 | worker | |
 | T4 | Rows: lazy `rows(ctx)`, `order`, `placement`, `(owner, setting)` settings, `choice`/`preview`/`keyhint`/`action` contract, `name` line | S2, S5 | worker | |
 | T5 | Sections: descriptor contract rendered by the host, `lines(ctx)`, `meta(ctx)`, `SectionRow` tones, `defaultVisible`, toggle labels | S2, S5 | worker | |
-| T6 | Store: one file per owner, atomic read-modify-write, validated owner path, no cross-owner addressing | S2, S5 | worker | |
+| T6 | Store: one file per owner, atomic read-modify-write, validated owner path, no cross-owner addressing | S2, S5 | worker | `11ce6f5` |
 | T7 | Repaint: `repaint()` result reporting, one differential frame, no cache drop | S2 | inline | |
 | T8 | Designs: tool designs (scope/scopes/follows/resolve), message designs (types/resolve), card styles (id/label/frame) | S2, S5 | worker | |
 | T9 | Transforms: ordered pass, `(order, owner, id)` ties, row origins | S2, S5 | worker | |
@@ -81,3 +81,15 @@ and adds the collision case the original did not handle.
   hace".
 - **L9** "cuando este listo sacas release y notificas al odd-wortree para que continue usando la
   nueva version".
+- **L10** Decision on `tests/packed-artifact.test.ts`: the assertion pinned a flat `dist/`, which a
+  built subdirectory legitimately breaks. It now accepts a built path at any depth under `dist/`
+  while still rejecting sources, tests, scripts and `reference/`. The test was wrong, not the build.
+- **L11** Decisions taken while implementing T1-T2: a `nameConflict` is recorded on BOTH owners'
+  reports (a keeper whose plain name now collides must be able to see it), and `./contract` is
+  exported so the shipped v2 entry cannot regress into a dangling path.
+- **L12** Decision on the page anchor: `categoryPlacement` takes an owned reference
+  (`{ after: { owner, id } }`), never a page title. Anchoring by title is the exact string collision
+  this contract exists to close, so the original's `{ after: "<title>" }` is deliberately not kept.
+- **L13** Defect found by the T3/T4 worker and not accepted as a risk: a stale provider disposer could
+  drop the implicit page its replacement still declares, leaving `resolvePages()` disagreeing with
+  rows that still draw into it. The implicit page is reference-counted per declaring provider.
