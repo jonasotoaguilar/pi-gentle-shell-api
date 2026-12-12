@@ -22,11 +22,12 @@ export interface OwnerIssue {
 
 /**
  * Why a registration, a block or a single row did not reach the shell. `invalid-owner`,
- * `invalid-id`, `invalid-name`, `invalid-page` and `invalid-provider` refuse the registration
- * itself; `invalid-category-placement`, `invalid-placement`, `invalid-default-visible`,
- * `invalid-row`, `duplicate-value`, `provider-threw` and `unresolved-join` refuse one field, one
- * row or one block while the rest of the registration stands, because costing a plugin its rows over
- * a detail costs the user a feature.
+ * `invalid-id`, `invalid-name`, `invalid-page`, `invalid-provider`, `invalid-design`,
+ * `invalid-tools`, `invalid-types`, `invalid-scope`, `invalid-follows`, `reserved-label`,
+ * `duplicate-claim` and `duplicate-type` refuse the registration itself; `invalid-category-placement`,
+ * `invalid-placement`, `invalid-default-visible`, `invalid-row`, `duplicate-value`,
+ * `provider-threw` and `unresolved-join` refuse one field, one row or one block while the rest of the
+ * registration stands, because costing a plugin its rows over a detail costs the user a feature.
  * Every code names one rule, so a report is actionable and never a silent no-op.
  */
 export type RefusalCode =
@@ -35,6 +36,14 @@ export type RefusalCode =
 	| "invalid-name"
 	| "invalid-page"
 	| "invalid-provider"
+	| "invalid-design"
+	| "invalid-tools"
+	| "invalid-types"
+	| "invalid-scope"
+	| "invalid-follows"
+	| "reserved-label"
+	| "duplicate-claim"
+	| "duplicate-type"
 	| "invalid-category-placement"
 	| "invalid-placement"
 	| "invalid-default-visible"
@@ -116,6 +125,14 @@ export interface ShellApi {
 	readonly pages: PagesSurface;
 	readonly rows: RowsSurface;
 	readonly sections: SectionsSurface;
+	readonly toolDesigns: ToolDesignsSurface;
+	readonly messageDesigns: MessageDesignsSurface;
+	/**
+	 * Ask the host for one differential frame, so a change is visible now instead of on the next
+	 * unrelated rebuild. It takes no owner: the handle already carries one, and the frame request is
+	 * process-wide, so one frame paints every owner.
+	 */
+	repaint(): RepaintResult;
 	report(): OwnerReport;
 }
 
@@ -448,3 +465,258 @@ export interface SectionsSurface {
 
 /** One stored section's visibility as the host's store reads it, or `undefined` when it holds none. */
 export type SectionVisibilityOverride = (owner: string, id: string) => boolean | undefined;
+
+/**
+ * The one function a host installs to be asked for a differential frame. It takes no argument and
+ * returns nothing: the request is what the result describes, so a host reports a refusal by throwing
+ * and the caller reads that as `handler-threw`.
+ */
+export type RepaintHandler = () => void;
+
+/**
+ * Why a request for a frame produced no frame. Every value names one cause, so a plugin can act on
+ * the outcome without matching a message.
+ */
+export type RepaintUnavailableReason = "no-handler" | "handler-threw";
+
+/**
+ * What a request for a frame did: the host ran a frame, or it did not and the reason says why. A
+ * result object, never a throw, so asking for a frame can never break the plugin that asked.
+ */
+export type RepaintResult =
+	| { readonly repainted: true }
+	| { readonly repainted: false; readonly reason: RepaintUnavailableReason };
+
+// ---------------------------------------------------------------------------------------------
+// Tool designs: the values of one card line
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One tool call as a design's scope sees it: the tool name and the host's arguments, and nothing
+ * else. A scope is asked about ONE call, which is what lets a design own `bash` only under
+ * `skills/` while another design owns every other call of the same tool.
+ */
+export interface ToolDesignCall {
+	readonly tool: string;
+	readonly args: unknown;
+}
+
+/**
+ * The calls one design's claim owns. `description` is the single line a menu shows beside the value,
+ * and `matches` answers `true` or `false` synchronously: a paint cannot await, so any other answer
+ * counts as "this design does not own the call" and is reported in the owner's diagnostics.
+ */
+export interface ToolDesignScope {
+	/** One short line, literally one: the menu renders it inside an existing row. */
+	readonly description: string;
+	matches(call: ToolDesignCall): boolean;
+}
+
+/**
+ * Handed to a design's `apply` on every pass: what the host is drawing, how wide, and for which
+ * tool. `theme` is the host's opaque theme object, passed through untouched.
+ */
+export interface ToolDesignContext {
+	readonly width: number;
+	readonly tool: string;
+	readonly theme?: unknown;
+	/** The pass this card belongs to, so a design can draw the call and its result differently. */
+	readonly part: "call" | "result";
+}
+
+/**
+ * The tool-design switch another design follows instead of having a value of its own. It names a
+ * tool-design line and the design id on it: while that design is live, the following design is the
+ * one in force.
+ */
+export interface MessageDesignFollow {
+	/** The tool-design line whose switch decides this design. */
+	readonly line: string;
+	/** The tool design id that must be live for this design to be active. */
+	readonly id: string;
+}
+
+/**
+ * What a plugin declares to paint one card line: either one tool's own line (`tool`), or a line
+ * several tools share (`line` + `tools`). Exactly one shape; mixing them refuses the registration.
+ *
+ * `line` is a join point, so two owners may contribute values to one switch and that is a feature.
+ * What is guarded is the text a human reads (`label` must be unique on the line) and the claim a
+ * tool has (one unscoped claim, any number of scoped ones).
+ */
+export interface ToolDesignInput {
+	/** The tool this design draws, for an ungrouped registration: it gets its own `Card <tool>` line. */
+	readonly tool?: string;
+	/** The line this design joins, for a grouped registration, whose tools are the union of `tools`. */
+	readonly line?: string;
+	/** The tools a grouped design paints. Non-empty and deduplicated. */
+	readonly tools?: readonly string[];
+	/** Unique per `(line, id)` within one owner: the key a re-registration replaces. */
+	readonly id: string;
+	/** Optional display name for the plugin's INTEGRATIONS line. */
+	readonly name?: string;
+	/** The text a human reads on the switch as this design's value; unique on the line. */
+	readonly label: string;
+	/** One line a preview or a menu can show about what the design does. */
+	readonly description?: string;
+	/** Optional depiction of this value, drawn in the customize preview. */
+	preview?(): RowPreview;
+	/** The host's lines in, the lines to draw out. Called once per pass. */
+	apply(lines: readonly string[], ctx: ToolDesignContext): readonly string[];
+	/** Where the line sits among the lines, like every other ordered surface. */
+	readonly order?: number;
+	/**
+	 * Optional: this design follows another tool design instead of being a value of its own. A
+	 * following design contributes no value, so it takes no label and no tool claim.
+	 */
+	readonly follows?: MessageDesignFollow;
+	/** The scope of EVERY tool of a grouped registration: the same object on each claim. */
+	readonly scope?: ToolDesignScope;
+	/** The scope of each tool of a grouped registration, keyed by tool name. */
+	readonly scopes?: Readonly<Record<string, ToolDesignScope>>;
+}
+
+/**
+ * What one tool call's card is drawn by right now. `native` means the host's own card;
+ * `design` is the live design that claims the call; `missing` and `not-covered` describe a stored
+ * selection that names no live design, or a design that does not cover the call — this contract
+ * holds no design selection of its own, so `resolve` does not answer them yet.
+ */
+export type ToolDesignSelection =
+	| { readonly kind: "native" }
+	| { readonly kind: "design"; readonly design: ToolDesignInput }
+	| { readonly kind: "missing"; readonly id: string }
+	| { readonly kind: "not-covered"; readonly id: string };
+
+/** One value on a card line, as a host paints it on the switch. */
+export interface ToolDesignValue {
+	readonly owner: string;
+	readonly id: string;
+	readonly label: string;
+}
+
+/** One card line: a switch over the values every owner contributed to it. */
+export interface ToolDesignLine {
+	/** `tool` for a tool's own implicit line, `line` for a line several designs joined. */
+	readonly scope: "tool" | "line";
+	/** The line's id: the tool name, or the registered line name. */
+	readonly line: string;
+	/** Every tool the line paints, in the switch's own order. */
+	readonly tools: readonly string[];
+	/** The switch's values, in `(order, owner, id)` order and never in load order. */
+	readonly values: readonly ToolDesignValue[];
+}
+
+/** The handle's tool-design surface. */
+export interface ToolDesignsSurface {
+	/** Register one design or a batch of them; a batch is all-or-nothing. */
+	register(input: ToolDesignInput | readonly ToolDesignInput[]): Disposer;
+	/** What draws this tool's card for this call. Never throws: a throwing scope counts as no match. */
+	resolve(tool: string, args?: unknown): ToolDesignSelection;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Message designs: the values of one message line
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What Pi's render context says about ONE custom message, read on every pass. The message is the
+ * HOST's own object, forwarded by reference: treat it as read-only.
+ */
+export interface MessageDesignRender {
+	readonly expanded: boolean;
+	readonly outputPad: number;
+	readonly message: unknown;
+}
+
+/** Handed to a message design's `apply` on every pass. */
+export interface MessageDesignContext {
+	readonly width: number;
+	/** The custom type this design paints: one of its `types`, or its `customType`. */
+	readonly customType: string;
+	readonly theme?: unknown;
+	readonly render: MessageDesignRender;
+}
+
+/**
+ * What a plugin declares to paint one custom message type: either the type's own line
+ * (`customType`), or a line several types share (`line` + `types`). Exactly one shape.
+ *
+ * One LINE owns a type across owners, because two switches that could both paint one message leave
+ * the user with a choice that cannot be honoured. Several values of that one line may cover the same
+ * type: they are the values of that switch.
+ */
+export interface MessageDesignInput {
+	/** The custom type this design paints, for an ungrouped registration. */
+	readonly customType?: string;
+	/** The line this design joins, for a grouped registration, whose types are the union of `types`. */
+	readonly line?: string;
+	/** The custom types a grouped design paints. Non-empty and deduplicated. */
+	readonly types?: readonly string[];
+	/** Unique per `(line, id)` within one owner: the key a re-registration replaces. */
+	readonly id: string;
+	/** Optional display name for the plugin's INTEGRATIONS line. */
+	readonly name?: string;
+	/** The text a human reads on the switch as this design's value; unique on the line. */
+	readonly label: string;
+	/** One line a preview or a menu can show about what the design does. */
+	readonly description?: string;
+	/** Optional depiction of this value, drawn in the customize preview. */
+	preview?(): RowPreview;
+	/** The host's rows in, the rows to draw out. Called once per pass. */
+	apply(lines: readonly string[], ctx: MessageDesignContext): readonly string[];
+	/** Where the line sits among the lines, like every other ordered surface. */
+	readonly order?: number;
+	/**
+	 * Optional: this design follows a tool design instead of being a value of its own. A following
+	 * design contributes no value, so it takes no label and no type claim.
+	 */
+	readonly follows?: MessageDesignFollow;
+}
+
+/**
+ * What paints one custom type right now. `native` means the host's own output; `design` is the live
+ * design in force; `missing` and `not-covered` describe a stored selection this contract does not
+ * hold, so `resolve` does not answer them yet.
+ */
+export type MessageDesignSelection =
+	| { readonly kind: "native" }
+	| { readonly kind: "design"; readonly design: MessageDesignInput }
+	| { readonly kind: "missing"; readonly id: string }
+	| { readonly kind: "not-covered"; readonly id: string };
+
+/** One value on a message line, as a host paints it on the switch. */
+export interface MessageDesignValue {
+	readonly owner: string;
+	readonly id: string;
+	readonly label: string;
+}
+
+/** One message line: a switch over the values every owner contributed to it. */
+export interface MessageDesignLine {
+	/** `type` for a type's own implicit line, `line` for a line several designs joined. */
+	readonly scope: "type" | "line";
+	/** The line's id: the custom type, or the registered line name. */
+	readonly line: string;
+	/** Every custom type the line covers, in the switch's own order. */
+	readonly types: readonly string[];
+	/** The switch's values, in `(order, owner, id)` order and never in load order. */
+	readonly values: readonly MessageDesignValue[];
+}
+
+/** What one follow answers right now: the line, whether it is live, and whether it turned the design on. */
+export interface MessageDesignFollowAnswer {
+	readonly line: string;
+	/** Whether a live, selectable tool design answers that line and id at all. */
+	readonly found: boolean;
+	/** Whether the followed design is the one in force, which is what activates a following design. */
+	readonly active: boolean;
+}
+
+/** The handle's message-design surface. */
+export interface MessageDesignsSurface {
+	/** Register one design or a batch of them; a batch is all-or-nothing. */
+	register(input: MessageDesignInput | readonly MessageDesignInput[]): Disposer;
+	/** What paints this custom type right now. Never throws. */
+	resolve(customType: string): MessageDesignSelection;
+}

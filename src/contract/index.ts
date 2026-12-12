@@ -9,8 +9,16 @@ export { CONTRACT_VERSION, SHELL_API, entriesOf, setEntry } from "./registry.ts"
 export { checkOwner, assertOwner } from "./owner.ts";
 export { claimName, disambiguate, displayName, nameConflictsOf, registerNamed, release, resolveNames } from "./names.ts";
 export { createShellApi, reportOf } from "./shell.ts";
+export { REPAINT_HANDLER, repaint, setRepaintHandler } from "./repaint.ts";
 export { definePage, resolvePages } from "./pages.ts";
 export { buildRows, registerRows } from "./rows.ts";
+export { registerToolDesigns, resolveToolDesign, toolDesignLines } from "./tool-designs.ts";
+export {
+	messageDesignLines,
+	registerMessageDesigns,
+	resolveMessageDesign,
+	resolveMessageDesignFollow,
+} from "./message-designs.ts";
 export {
 	RAIL_PARTS,
 	SECTION_TONES,

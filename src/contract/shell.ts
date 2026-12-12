@@ -6,13 +6,18 @@
 // so a plugin built against a newer contract fails at once instead of halfway
 // through a render.
 
+import { messageDesignLines, registerMessageDesigns, resolveMessageDesign } from "./message-designs.ts";
 import { nameConflictsOf } from "./names.ts";
 import { assertOwner } from "./owner.ts";
 import { definePage, pageIssuesOf } from "./pages.ts";
 import { CONTRACT_VERSION, shellRegistry } from "./registry.ts";
+import { repaint } from "./repaint.ts";
 import { registerRows, rowIssuesOf } from "./rows.ts";
 import { registerSection, sectionIssuesOf } from "./sections.ts";
+import { registerToolDesigns, resolveToolDesign } from "./tool-designs.ts";
 import type {
+	MessageDesignInput,
+	MessageDesignsSurface,
 	OwnerReport,
 	PageInput,
 	PagesSurface,
@@ -24,6 +29,8 @@ import type {
 	SectionsSurface,
 	ShellApi,
 	ShellApiInput,
+	ToolDesignInput,
+	ToolDesignsSurface,
 } from "./types.ts";
 
 /**
@@ -44,12 +51,28 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 	const pages: PagesSurface = Object.freeze({ define: (page: PageInput) => definePage(owner, page) });
 	const rows: RowsSurface = Object.freeze({ register: (provider: RowProviderInput) => registerRows(owner, provider) });
 	const sections: SectionsSurface = Object.freeze({ register: (section: SectionInput) => registerSection(owner, section) });
+	// A design line is a join point, so both design surfaces carry the owner for the KEY and resolve
+	// across owners: the switch a host paints is the union of every owner's values, never one owner's.
+	const toolDesigns: ToolDesignsSurface = Object.freeze({
+		register: (input: ToolDesignInput | readonly ToolDesignInput[]) => registerToolDesigns(owner, input),
+		resolve: (tool: string, args?: unknown) => resolveToolDesign(tool, args),
+	});
+	const messageDesigns: MessageDesignsSurface = Object.freeze({
+		register: (input: MessageDesignInput | readonly MessageDesignInput[]) => registerMessageDesigns(owner, input),
+		resolve: (customType: string) => resolveMessageDesign(customType),
+	});
 	return Object.freeze({
 		owner,
 		contract: CONTRACT_VERSION,
 		pages,
 		rows,
 		sections,
+		toolDesigns,
+		messageDesigns,
+		// The frame request carries no owner: the handles of every plugin in this process ask the one
+		// host seam for one process-wide frame, so one frame paints everyone. That is the feature, not
+		// a collision: a plugin that asks second still gets its change on screen.
+		repaint,
 		report: (): OwnerReport => reportOf(owner),
 	});
 }
