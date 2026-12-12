@@ -63,6 +63,7 @@ import { registerShellApiRows, snapshotCardStyles } from "./bus.ts";
 import { requestSurfaceRepaint } from "./repaint.ts";
 import { cardStyleRowLabelText } from "./row-labels.ts";
 import { BRIDGE_STORE_OWNER } from "./visibility.ts";
+import { SINGLE_VALUE_KEY, readStoredSelection, writeStoredSelection } from "./tool-design-wiring.ts";
 import type { HostCustomizeRow } from "./host-types.ts";
 import { isRecord } from "../contract/input.ts";
 import { resolveCardStyleSelection } from "../contract/selections.ts";
@@ -96,16 +97,11 @@ export type CardStyleRowMode = "extended" | "separate";
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The one key in the bridge's store. The contract asks a `card-style` reader for the key `style`
- * (`CARD_STYLE_SWITCH` in `src/contract/card-styles.ts`); this module stores the same idea under the
- * name the file uses.
+ * The key the card-style switch stores under in the bridge's ONE selection document. The contract asks
+ * a `card-style` reader for the key `style` (`CARD_STYLE_SWITCH`); the space holds a single value, so
+ * `readStoredSelection` answers any key it is asked with.
  */
-export const CARD_STYLE_STORE_KEY = "cardStyle";
-
-/** The bridge's own store file, resolved per call so no path is cached across config homes. */
-function selectionStore(): StoreSurface {
-	return createStoreSurface(BRIDGE_STORE_OWNER);
-}
+export const CARD_STYLE_STORE_KEY = SINGLE_VALUE_KEY;
 
 /**
  * The persisted selection: a style id, or `native` for "the bridge does not touch the conversation".
@@ -113,7 +109,7 @@ function selectionStore(): StoreSurface {
  * select a style the user did not choose, and `native` is always safe.
  */
 export function getCardStyleSelection(): string {
-	const stored: unknown = selectionStore().get(CARD_STYLE_STORE_KEY, CARD_STYLE_NATIVE);
+	const stored: unknown = readStoredSelection("card-style", SINGLE_VALUE_KEY);
 	return typeof stored === "string" && stored.trim() !== "" ? stored : CARD_STYLE_NATIVE;
 }
 
@@ -122,7 +118,7 @@ export function getCardStyleSelection(): string {
  * re-reads `current()` when it does, so the bullet cannot land on a value that was never written.
  */
 export function setCardStyleSelection(id: string): void {
-	selectionStore().set(CARD_STYLE_STORE_KEY, id);
+	writeStoredSelection("card-style", SINGLE_VALUE_KEY, id);
 }
 
 /**

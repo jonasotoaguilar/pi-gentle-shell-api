@@ -240,13 +240,23 @@ function selectionDocument(): SelectionDocument {
 }
 
 /**
+ * The key a single-value switch space stores under. A card style is one value per owner, not one value
+ * per line, so its space holds one entry and any key the contract asks with reads it back.
+ */
+export const SINGLE_VALUE_KEY = "$";
+
+/**
  * The id the user selected in one switch space, or `undefined` when the switch holds nothing. This is
  * the reader the contract's seam receives, installed by `installToolDesignSelectionStore()`.
  */
 export function readStoredSelection(kind: SelectionKind, key: string): string | undefined {
 	const space = selectionDocument()[kind];
-	if (space === undefined || !Object.hasOwn(space, key)) return undefined;
-	return space[key];
+	if (space === undefined) return undefined;
+	if (Object.hasOwn(space, key)) return space[key];
+	// A single-value space answers whatever key the contract asks with: the switch holds one choice, and
+	// asking it with a per-line key would otherwise always read `native`.
+	if (kind === "card-style" && Object.hasOwn(space, SINGLE_VALUE_KEY)) return space[SINGLE_VALUE_KEY];
+	return undefined;
 }
 
 /** What the user selected on one tool-design line, or `undefined` when nothing was ever picked. */
@@ -255,19 +265,27 @@ export function getToolDesignSelection(line: string): string | undefined {
 }
 
 /**
- * Persist one tool-design line's value. Only the `tool` space of the document is touched, so a value
- * another design surface stored in the same file is never lost, and the selection is written BEFORE
- * any frame is asked for, so the host can never paint a value that was not stored.
+ * Persist one switch value. Only the `kind` space of the document is touched, so a value another design
+ * surface stored in the same file is never lost, and the selection is written BEFORE any frame is
+ * asked for, so the host can never paint a value that was not stored.
  */
-export function setToolDesignSelection(line: string, id: string): void {
+export function writeStoredSelection(kind: SelectionKind, key: string, id: string): void {
 	const document = selectionDocument();
 	const space = emptySpace();
-	for (const [key, stored] of Object.entries(document["tool"] ?? {})) space[key] = stored;
-	space[line] = id;
+	for (const [storedKey, stored] of Object.entries(document[kind] ?? {})) space[storedKey] = stored;
+	space[key] = id;
 	const next = emptyDocument();
-	for (const [kind, stored] of Object.entries(document)) next[kind] = stored;
-	next["tool"] = space;
+	for (const [storedKind, stored] of Object.entries(document)) next[storedKind] = stored;
+	next[kind] = space;
 	switchStore().set(SELECTIONS_STORE_KEY, { ...next });
+}
+
+/**
+ * Persist one tool-design line's value. Only the `tool` space of the document is touched, so a value
+ * another design surface stored in the same file is never lost.
+ */
+export function setToolDesignSelection(line: string, id: string): void {
+	writeStoredSelection("tool", line, id);
 }
 
 /**
