@@ -522,6 +522,33 @@ test("a replaced provider's disposer cannot take the rows of its successor off t
 	assert.deepEqual(labels(buildRows(tools, ctx).rows), ["second"], "the live registration still draws its rows");
 });
 
+test("disposing the old registration of a replaced provider keeps the page its replacement declares", () => {
+	const stale = registerRows("app", { id: "p", page: ownPage("tools", "Tools"), rows: () => [row("first")] });
+	registerRows("app", { id: "p", page: ownPage("tools", "Tools"), rows: () => [row("second")] });
+	stale();
+	assert.deepEqual(
+		resolvePages().map((page) => `${page.owner}/${page.id}`),
+		["app/tools"],
+		"the page its replacement still declares is listed",
+	);
+	assert.deepEqual(labels(buildRows(tools, ctx).rows), ["second"], "and the live provider still draws into it");
+});
+
+test("disposing the last provider that declares a page removes it, and its joiners are unresolved again", () => {
+	const dispose = registerRows("app", { id: "p", page: ownPage("tools", "Tools"), rows: () => [row("app row")] });
+	registerRows("comments", { id: "c", page: { join: { owner: "app", id: "tools" } }, rows: () => [row("joined")] });
+	assert.deepEqual(labels(buildRows(tools, ctx).rows), ["app row", "joined"], "both providers draw while the page exists");
+
+	dispose();
+	assert.deepEqual(resolvePages(), [], "the page follows the lifetime of its last declarer");
+	assert.deepEqual(labels(buildRows(tools, ctx).rows), [], "the joiner draws nothing into a page that is gone");
+	assert.deepEqual(
+		reportOf("comments").refused.map((entry) => [entry.code, entry.key]),
+		[["unresolved-join", "c"]],
+		"and the join is reported instead of the rows disappearing silently",
+	);
+});
+
 test("the handle offers the rows surface with the owner it declared", () => {
 	const shell = createShellApi({ owner: "app", contract: CONTRACT_VERSION });
 	shell.rows.register({ id: "p", page: ownPage("tools", "Tools"), rows: () => [row("app row")] });

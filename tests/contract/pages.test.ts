@@ -12,6 +12,7 @@ import {
 	SHELL_API,
 	createShellApi,
 	definePage,
+	registerRows,
 	reportOf,
 	resolvePages,
 } from "../../src/contract/index.ts";
@@ -166,6 +167,39 @@ test("a page whose title cannot be read is refused with its reason and stores no
 	dispose();
 	assert.deepEqual(reportOf("app").refused.map((entry) => [entry.code, entry.key]), [["invalid-name", "blank"]]);
 	assert.deepEqual(reportOf("app").accepted, {}, "a refused definition accepts nothing");
+});
+
+test("a page two providers of one owner declare is removed with the last of them", () => {
+	const first = registerRows("app", { id: "one", page: { own: { id: "tools", title: "Tools" } }, rows: () => [] });
+	const second = registerRows("app", { id: "two", page: { own: { id: "tools", title: "Tools" } }, rows: () => [] });
+	assert.deepEqual(refs(resolvePages()), ["app/tools"], "one page, declared by two providers of its owner");
+
+	first();
+	assert.deepEqual(refs(resolvePages()), ["app/tools"], "the provider that still declares it keeps the page");
+
+	second();
+	assert.deepEqual(resolvePages(), [], "the last declarer takes the page with it");
+});
+
+test("an explicitly defined page is never removed by a provider's disposer", () => {
+	definePage("app", { id: "tools", title: "Tools", order: 1 });
+	const declaredAfter = registerRows("app", { id: "p", page: { own: { id: "tools", title: "Renamed" } }, rows: () => [] });
+	declaredAfter();
+	assert.deepEqual(
+		resolvePages().map((page) => [page.title, page.order]),
+		[["Tools", 1]],
+		"a page the owner defined keeps the declaration it made",
+	);
+
+	const declaredBefore = registerRows("app", { id: "q", page: { own: { id: "z", title: "Z" } }, rows: () => [] });
+	definePage("app", { id: "z", title: "Zulu" });
+	declaredBefore();
+	assert.deepEqual(refs(resolvePages()), ["app/tools", "app/z"], "the explicit definition outlives the provider that first declared the page");
+	assert.deepEqual(
+		resolvePages().map((page) => page.title),
+		["Tools", "Zulu"],
+		"and the title is the one the owner defined",
+	);
 });
 
 test("resolvePages is a pure read: equal for equal state, and an earlier answer is not a live view", () => {

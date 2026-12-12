@@ -38,6 +38,30 @@ interface StoredPage {
 	readonly title: string;
 	readonly order?: number;
 	readonly categoryPlacement?: CategoryPlacement;
+	/**
+	 * Present only on a page a row provider declared with `page.own`. A page this owner `define`d has
+	 * none, and that absence is the rule: only a provider-declared page follows provider lifetime.
+	 */
+	readonly declaration?: PageDeclaration;
+}
+
+/**
+ * The live record of the row providers that declared one implicit page. It lives inside the page entry
+ * because the registry is the one state the whole process shares, and it is a count of declarations
+ * rather than a copy of the providers, so it can never disagree with them: each declarer's disposer
+ * removes its own reference, and the page leaves with the last one.
+ */
+interface PageDeclaration {
+	/** Row providers still declaring this page. Mutable on purpose: the page entry is frozen, its count is not. */
+	count: number;
+	/** The disposer of the entry that installed the page, so the last declarer can remove it. */
+	remove: Disposer;
+}
+
+/** What one install produced: the entry's disposer, and the stored page unless the name policy refused it. */
+interface PageInstall {
+	readonly dispose: Disposer;
+	readonly page: StoredPage | undefined;
 }
 
 /** One page whose `categoryPlacement` could not be honoured, and why. */
@@ -59,10 +83,59 @@ interface PagePlan {
  * so a renamed page cannot leave a phantom collision behind.
  */
 export function definePage(owner: string, input: PageInput): Disposer {
+	return installPage(owner, input, undefined).dispose;
+}
+
+/**
+ * Declare the implicit page an `own` row provider points at, counting that provider as one of its
+ * declarers. The page is shared by every provider of the same owner that points at it, and it is
+ * removed only when the last of them is gone.
+ *
+ * A page this owner already declared keeps the title and position its declaration gave it, so a
+ * provider never overwrites a richer declaration. The returned disposer removes this one declaration
+ * and nothing a later registration declared: a stale disposer of a replaced provider therefore cannot
+ * drop the page its replacement still draws into.
+ */
+export function declarePage(owner: string, input: PageInput): Disposer {
+	const id = readId(readField(input, "id"));
+	const existing = id === undefined ? undefined : pageOf(owner, id);
+	if (existing !== undefined) {
+		const declaration = existing.declaration;
+		// An explicit `pages.define` owns its entry: this provider only draws into the page, so there is
+		// no provider reference to count and none to release.
+		if (declaration === undefined) return noop;
+		declaration.count += 1;
+		return declarationDisposer(owner, existing, declaration);
+	}
+	const declaration: PageDeclaration = { count: 1, remove: noop };
+	const installed = installPage(owner, input, declaration);
+	if (installed.page === undefined) return installed.dispose;
+	declaration.remove = installed.dispose;
+	return declarationDisposer(owner, installed.page, declaration);
+}
+
+/** One provider's reference to an implicit page: release it, and remove the page with the last one. */
+function declarationDisposer(owner: string, page: StoredPage, declaration: PageDeclaration): Disposer {
+	let disposed = false;
+	return () => {
+		if (disposed) return;
+		disposed = true;
+		declaration.count -= 1;
+		if (declaration.count > 0) return;
+		// The page follows provider lifetime only while it is still the implicit page this reference was
+		// counted against: a `pages.define` replaced the entry with one of its own, and an explicitly
+		// defined page is never removed by a provider's disposer.
+		if (pageOf(owner, page.id) !== page) return;
+		declaration.remove();
+	};
+}
+
+/** Install one page entry, explicit or implicit, through the boundary that owns its title claim. */
+function installPage(owner: string, input: PageInput, declaration: PageDeclaration | undefined): PageInstall {
 	const id = readId(readField(input, "id"));
 	if (id === undefined) {
 		recordRefusal(owner, PAGE_SURFACE, String(readField(input, "id")), "invalid-id", ID_RULE);
-		return noop;
+		return { dispose: noop, page: undefined };
 	}
 	// A title that is not text becomes the empty name the name policy refuses, so the rule for a
 	// visible name is stated in one place instead of twice.
@@ -77,18 +150,19 @@ export function definePage(owner: string, input: PageInput): Disposer {
 		title: name,
 		...(order === undefined ? {} : { order }),
 		...(placement === undefined ? {} : { categoryPlacement: placement }),
+		...(declaration === undefined ? {} : { declaration }),
 	});
 
 	const previous = pageOf(owner, id);
 	const dispose = registerNamed({ surface: PAGE_SURFACE, nameSurface: PAGE_TITLE_SURFACE, owner, id, name, value });
 	// The name policy owned the title rule, so the way to tell "stored" from "refused" is the stored
 	// value itself: `installEntry` stores this exact frozen object and nothing else would.
-	if (pageOf(owner, id) !== value) return dispose;
+	if (pageOf(owner, id) !== value) return { dispose, page: undefined };
 	if (previous !== undefined && previous !== value) release(owner, PAGE_TITLE_SURFACE, previous.title);
 	if ("problem" in check) {
 		recordRefusal(owner, PAGE_SURFACE, id, "invalid-category-placement", check.problem);
 	}
-	return dispose;
+	return { dispose, page: value };
 }
 
 /** Every page in draw order. A fresh, frozen snapshot, so a later registration cannot edit it. */

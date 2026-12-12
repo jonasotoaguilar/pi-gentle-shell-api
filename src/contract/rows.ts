@@ -12,7 +12,7 @@ import { describeValue, isRecord, isText, readField, readFunction } from "./inpu
 import { registerNamed } from "./names.ts";
 import { compareCodeUnits, compareOrdered, sortableOrder } from "./order.ts";
 import { checkOwner } from "./owner.ts";
-import { checkCategoryPlacement, definePage, pageExists } from "./pages.ts";
+import { checkCategoryPlacement, declarePage, pageExists } from "./pages.ts";
 import { ID_RULE, entriesOf, installEntry, noop, readId, recordRefusal } from "./registry.ts";
 import type {
 	BuiltRow,
@@ -83,9 +83,10 @@ type RowCheck =
 	| { readonly problem: string };
 
 /**
- * Register a row provider and return the disposer that removes it. When the provider defines its own
- * page, that page is created here and disposed with it, unless this owner already declared it: a page
- * declared with `pages.define` keeps the position and title its owner gave it.
+ * Register a row provider and return the disposer that removes it. When the provider declares its own
+ * page, that page is reference-counted per declaring provider: a replacement that declares it keeps it,
+ * and it is removed with the last provider declaring it. A page declared with `pages.define` keeps the
+ * position and title its owner gave it and is never removed by a provider's disposer.
  */
 export function registerRows(owner: string, input: RowProviderInput): Disposer {
 	const ownerIssue = checkOwner(owner);
@@ -141,7 +142,7 @@ export function registerRows(owner: string, input: RowProviderInput): Disposer {
 	// A refused line name stores nothing, and it must not leave the page it would have declared behind.
 	if (providerOf(owner, id) !== stored) return disposeEntry;
 
-	const disposePage = installOwnPage(owner, id, page, categoryPlacement);
+	const disposePage = declareOwnPage(owner, id, page, categoryPlacement);
 	return () => {
 		disposeEntry();
 		disposePage();
@@ -205,8 +206,12 @@ export function rowIssuesOf(owner: string): readonly RefusedEntry[] {
 	return issues;
 }
 
-/** Give this provider its own page when nobody declared it yet, and never overwrite a richer one. */
-function installOwnPage(
+/**
+ * Declare the page this provider owns when nobody declared it yet, and never overwrite a richer one.
+ * The declaration is counted per provider, so disposing one of two providers pointing at the same
+ * page leaves it standing for the other one.
+ */
+function declareOwnPage(
 	owner: string,
 	providerId: string,
 	page: RowPage,
@@ -238,9 +243,11 @@ function installOwnPage(
 				"problem" in category ? category.problem : "this owner already declared the page, so the position it declared stands",
 			);
 		}
-		return noop;
+		// The page exists, so this provider adds one reference to it instead of defining its title again:
+		// the last reference removes it, and an explicitly defined page is not counted at all.
+		return declarePage(owner, { id: own.id, title: own.title });
 	}
-	return definePage(owner, { id: own.id, title: own.title, ...(placement === undefined ? {} : { categoryPlacement: placement }) });
+	return declarePage(owner, { id: own.id, title: own.title, ...(placement === undefined ? {} : { categoryPlacement: placement }) });
 }
 
 /** Every provider that draws into this page, in the one order the contract has: `(order, owner, id)`. */
