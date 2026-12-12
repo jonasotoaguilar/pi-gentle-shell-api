@@ -6,7 +6,7 @@ sources:
   - src/slot.ts
   - src/contract/registry.ts
   - tests/n-copies.test.ts
-verified: 4f2e56f
+verified: 5accd3f
 status: draft
 ---
 
