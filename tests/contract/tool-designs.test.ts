@@ -129,6 +129,50 @@ test("an empty or duplicated tool list refuses the whole registration", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// The host's own values: reserved as ids and as labels
+// ---------------------------------------------------------------------------------------------
+
+test("the reserved ids `native` and `default` are refused with the label's own code and sentence shape", () => {
+	const shell = shellFor("acme");
+	shell.toolDesigns.register(ungrouped("native", "bash", "heading"));
+	shell.toolDesigns.register(grouped("default", "cards", ["read"], "quiet"));
+
+	// A card switch stores `native` / `default` to mean the host's own card, so a design carrying that
+	// id could never be selected: the user would see its value as current and nothing would change.
+	assert.deepEqual(toolDesignLines(), [], "a design no switch can select never reaches the menu");
+	const report = reportOf("acme");
+	assert.deepEqual(
+		report.refused.map((entry) => entry.code),
+		["reserved-label", "reserved-label"],
+	);
+	assert.deepEqual(report.refused.map((entry) => entry.detail), [
+		'design "native": id "native" is reserved: it already means the host\'s own card, so a switch storing it would name no design',
+		'design "default": id "default" is reserved: it already means the host\'s own card, so a switch storing it would name no design',
+	]);
+
+	// The refusal is about the reserved word and not about ids in general.
+	shell.toolDesigns.register(ungrouped("acme.heading", "bash", "heading"));
+	assert.deepEqual(valuesByLine(), [["bash", ["heading"]]]);
+	assert.equal(reportOf("acme").accepted["tool-designs"], 1, "only the design that was accepted counts");
+});
+
+test("the reserved labels `native` and `default` are still refused, in the sentence they had", () => {
+	const shell = shellFor("acme");
+	shell.toolDesigns.register(ungrouped("acme.native", "bash", "native"));
+	shell.toolDesigns.register(grouped("acme.default", "cards", ["read"], "default"));
+
+	assert.deepEqual(toolDesignLines(), []);
+	assert.deepEqual(reportOf("acme").refused.map((entry) => entry.detail), [
+		'design "acme.native": label "native" is reserved: it already means the host\'s own card, so the line would show it twice',
+		'design "acme.default": label "default" is reserved: it already means the host\'s own card, so the line would show it twice',
+	]);
+	assert.deepEqual(
+		reportOf("acme").refused.map((entry) => entry.code),
+		["reserved-label", "reserved-label"],
+	);
+});
+
+// ---------------------------------------------------------------------------------------------
 // One line, several owners
 // ---------------------------------------------------------------------------------------------
 

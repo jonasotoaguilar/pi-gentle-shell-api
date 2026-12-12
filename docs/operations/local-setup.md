@@ -7,7 +7,7 @@ sources:
   - tsconfig.build.json
   - scripts/pack-check.mjs
   - scripts/docs-check.mjs
-verified: becdf65
+verified: 4f2e56f
 status: draft
 ---
 
@@ -26,9 +26,10 @@ npm ci
 | `npm run typecheck` | `tsc -p tsconfig.json`: strict, `noUncheckedIndexedAccess`, covers `src` and `tests`, emits nothing. |
 | `npm run build` | Removes `dist/` and emits ESM plus `.d.ts` with `tsc -p tsconfig.build.json`. |
 | `npm test` | `pretest` builds first, then `node --test "tests/**/*.test.ts"`. |
-| `npm run pack:check` | `npm pack --dry-run`: fails on a stray file in the tarball, a missing `dist/*.js` or `dist/*.d.ts`, or a runtime dependency. || `npm run docs:check` | Fails when a document in `docs/` is stale, has no front matter, has a broken relative link or a malformed Mermaid block. |
+| `npm run pack:check` | `npm pack --dry-run`: fails on a stray file in the tarball, a missing `dist/*.js` or `dist/*.d.ts`, or a runtime dependency. |
+| `npm run docs:check` | `node scripts/docs-check.mjs --strict`: fails when a document in `docs/` is stale, has no front matter, has a broken relative link or a malformed Mermaid block. |
 
-The full gate before a pull request:
+The full gate before a pull request (CI runs the first three):
 
 ```bash
 npm run typecheck && npm test && npm run pack:check && npm run docs:check
@@ -45,4 +46,5 @@ npm run typecheck && npm test && npm run pack:check && npm run docs:check
   tree still ships the code; without it the tarball is `package.json`, `README.md` and
   `LICENSE` only. This is why `0.1.0` was published empty.
 - `tests/packed-artifact.test.ts` creates scratch projects under the system temp directory and removes them; it needs `tar` on the PATH.
+- `docs:check` counts uncommitted changes too: a document whose `sources` include a file you have edited or added but not committed is reported stale, so a documentation pass verifies at the commit that carries the change it describes.
 - `reference/` is a frozen snapshot of the PR #3248 contract. Never edit it.

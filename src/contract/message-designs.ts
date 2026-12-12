@@ -7,9 +7,13 @@
 // same type — those are that switch's values.
 //
 // The `label` is literally the text on the switch, so it must be unique on its line across owners,
-// and `native` / `default` are refused because they already mean the host's own output. A design that
-// FOLLOWS a tool design contributes no value of its own: it takes no label and no type claim, and it
-// is in force while the tool design it names is live AND is the value the user selected on that line.
+// and `native` / `default` are refused as a LABEL and as an ID: they already mean the host's own
+// output, a switch stores them to say "no design chosen", so a design carrying one could never be
+// selected — the user would see it as current while nothing changed.
+//
+// A design that FOLLOWS a tool design contributes no value of its own: it takes no label and no type
+// claim, and it is in force while the tool design it names is live AND is the value the user selected
+// on that line.
 //
 // A batch is all-or-nothing: everything is planned against a copy of the live state and installed
 // only when every member passed, so a refusal leaves the previous state exactly as it was.
@@ -47,7 +51,7 @@ const PREVIEW_RULE = "`preview`, when declared, must be a function `() => ({ tit
 
 const FOLLOWS_RULE = "`follows`, when declared, must be `{ line, id }` with both a non-empty string";
 
-const RESERVED_LABELS: readonly string[] = Object.freeze(["native", "default"]);
+const RESERVED_VALUES: readonly string[] = Object.freeze(["native", "default"]);
 
 /** One stored design: the owner's declaration plus what a resolve reads without re-parsing it. */
 interface StoredMessageDesign {
@@ -263,7 +267,19 @@ function planDesign(owner: string, candidate: unknown): DesignPlan {
 
 	const label = candidate["label"];
 	if (!isText(label)) return { problem: { key, code: "invalid-name", detail: LABEL_RULE } };
-	if (RESERVED_LABELS.includes(label)) {
+	// The host's own words are refused under the code this surface already refuses them with, and the
+	// sentence names the field that took one. An id is checked before the label because a switch stores
+	// that word to mean "no design chosen": such a design could never be selected at all.
+	if (RESERVED_VALUES.includes(id)) {
+		return {
+			problem: {
+				key,
+				code: "reserved-label",
+				detail: `id ${JSON.stringify(id)} is reserved: "native" is the host's own identity and "default" is what the menu already shows for it`,
+			},
+		};
+	}
+	if (RESERVED_VALUES.includes(label)) {
 		return {
 			problem: {
 				key,

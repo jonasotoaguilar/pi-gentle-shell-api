@@ -8,7 +8,7 @@
 //   design row suites): they attach to the same session surfaces and observe the same menu, so they
 //   reuse this model instead of growing a second one.
 //
-// Host coupling, re-verified against `/home/jona/dev/upstream/gentle-shell`:
+// Host coupling, re-verified against the Gentle Shell checkout:
 // - `extensions/gentle-shell.ts:3775` hands the factory to `ctx.ui.custom(factory, options)`;
 // - `extensions/gentle-shell.ts:3781` constructs the view from the `rows` array it closed over;
 // - `lib/visual-customize-view.ts:387` derives its page list with ONE synchronous

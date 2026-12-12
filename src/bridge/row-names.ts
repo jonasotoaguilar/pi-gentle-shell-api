@@ -68,7 +68,7 @@ export type RowNameField = "line name" | "row label" | "category";
 
 /**
  * The page Gentle Shell owns and works differently: `Keymaps` captures keys and writes
- * `keymaps.json` (`/home/jona/dev/upstream/gentle-shell/lib/keymaps.ts:15`), and its rows promise
+ * `keymaps.json` (`lib/keymaps.ts:15`), and its rows promise
  * `Enter assign` both in their own hint (`lib/keymaps-customize.ts:25`) and in the page footer
  * (`lib/visual-customize-view.ts:40`). A plugin row there would be advertised as an assignable binding
  * and could never honour it, so the whole page is closed.

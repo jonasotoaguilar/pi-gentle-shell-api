@@ -3,9 +3,9 @@
 // The original shell api took the file name from a `pluginId` the caller passed
 // to `createStore`, so two plugins that picked the same id shared one file and
 // overwrote each other's keys in silence. Here the owner is declared once, with
-// `createShellApi`, and the file is derived from it, so no second party can name
-// another owner's file. The owner is re-validated against the same rule, because
-// a raw owner handed straight to this module must not escape the directory
+// `createShellApi`, and the file is derived from it: the handle hands a plugin this surface as
+// `shell.store`, so no second party can name another owner's file. The owner is re-validated against
+// the same rule, because a raw owner handed straight to this module must not escape the directory
 // either.
 //
 // Document shape:

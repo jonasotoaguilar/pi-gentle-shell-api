@@ -88,7 +88,7 @@ const menu = (hostRows: HostCustomizeRow[]): HostCustomizeRow[] => {
 const VISIBILITY: Record<string, boolean> = { changes: true, rdd: false, agents: true };
 
 /**
- * The host's own `Sections` rows (`/home/jona/dev/upstream/gentle-shell/extensions/gentle-shell.ts:3672,3679`):
+ * The host's own `Sections` rows (`extensions/gentle-shell.ts:3672,3679`):
  * two per key, each with the host's inline preview closure over its own visibility map.
  */
 const hostSectionsRows = (visibility: Record<string, boolean>): HostCustomizeRow[] => {

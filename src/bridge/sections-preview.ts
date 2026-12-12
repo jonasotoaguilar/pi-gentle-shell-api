@@ -3,7 +3,7 @@
 // Ported from `odd-worktree/lib/shell-api/sections-preview.ts` (12e9b9a) and adjusted to the v2
 // contract. The host draws ONE preview for every `Sections` row: a title naming that row (`Sections ·
 // rdd shown`) and a sample listing the sections active under its hypothetical, computed from its own
-// visibility map (`/home/jona/dev/upstream/gentle-shell/extensions/gentle-shell.ts:3672,3679`). That
+// visibility map (`extensions/gentle-shell.ts:3672,3679`). That
 // list is closed to a shell API section: the host validates `visual-customization.json` against its own
 // key list (`./visibility.ts`). Left alone, a section registered through the contract would never
 // appear in the shared list, and its rows would draw a picture of the card instead.

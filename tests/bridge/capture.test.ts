@@ -24,9 +24,21 @@
 // kept.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { getObservedHostCategories, resetBridgeBusStateForTests } from "../../src/bridge/bus.ts";
+import {
+	CARD_STYLE_FALLBACK_SETTING,
+	CARD_STYLE_ROWS_PROVIDER_ID,
+	cardStyleRowMode,
+	installCardStyleRows,
+	resetCardStyleRowStateForTests,
+} from "../../src/bridge/card-style-rows.ts";
+import { HOST_CARD_STYLE_SETTING } from "../../src/bridge/card-style-line.ts";
+import { snapshotProviders } from "../../src/bridge/bus.ts";
 import { getConfigHome } from "../../src/bridge/config.ts";
 import {
 	getCaptureDiagnostics,
@@ -36,6 +48,7 @@ import {
 import { getRowNameRejections, resetRowNameRejectionsForTests } from "../../src/bridge/row-names.ts";
 import { resetSharedSectionsPreviewForTests } from "../../src/bridge/sections-preview.ts";
 import { SECTIONS_CATEGORY, installSectionRows } from "../../src/bridge/sections-rows.ts";
+import { registerCardStyle } from "../../src/contract/card-styles.ts";
 import { registerRows } from "../../src/contract/rows.ts";
 import { registerSection } from "../../src/contract/sections.ts";
 import type { Row, RowContext } from "../../src/contract/types.ts";
@@ -43,6 +56,25 @@ import { createFakeHost, type FakeRow, type FakeUiTarget } from "./fake-host.ts"
 
 const REGISTRY = Symbol.for("gentle-pi.shell-api/v2");
 const holder = (): Record<symbol, unknown> => globalThis as unknown as Record<symbol, unknown>;
+
+/**
+ * A config home of this file's own: the card-style wiring reads the selection document, and a test must
+ * never read or write the one in the real home directory.
+ */
+let configHome: string;
+let previousConfigHome: string | undefined;
+
+test.before(() => {
+	configHome = mkdtempSync(join(tmpdir(), "gsb-capture-"));
+	previousConfigHome = process.env.GENTLE_PI_CONFIG_HOME;
+	process.env.GENTLE_PI_CONFIG_HOME = configHome;
+});
+
+test.after(() => {
+	if (previousConfigHome === undefined) delete process.env.GENTLE_PI_CONFIG_HOME;
+	else process.env.GENTLE_PI_CONFIG_HOME = previousConfigHome;
+	rmSync(configHome, { recursive: true, force: true });
+});
 
 /** The owner every provider in this suite registers under; a second owner appears only where named. */
 const OWNER = "acme";
@@ -106,6 +138,7 @@ test.beforeEach(() => {
 	resetCaptureStateForTests();
 	resetRowNameRejectionsForTests();
 	resetSharedSectionsPreviewForTests();
+	resetCardStyleRowStateForTests();
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -829,4 +862,135 @@ test("a factory that throws puts the host's own rows and their preview functions
 		assert.equal(rows[index], identities[index], "the host's own row is back in place");
 		assert.equal(rows[index]?.preview, previews[index], "and its own preview is untouched");
 	}
+});
+
+// ---------------------------------------------------------------------------------------------
+// The host's own `Card style` line: extended by the build, put back by the rollback
+// ---------------------------------------------------------------------------------------------
+
+/** One frame callback: a style declares each of `top`/`line`/`bottom` on its own. */
+const cardStyleFrame = { line: (ctx: { text: string }) => `▏ ${ctx.text}` };
+
+/** The host's own `Card style` row, shaped like `extensions/gentle-shell.ts:3637-3649`. */
+const hostStyleRow = (value: "neon" | "float"): FakeRow => ({
+	category: "Cards",
+	label: () => `Card style: ${value}`,
+	preview: () => ({ title: `Cards · ${value}`, sample: `${value} chrome + prompt` }),
+	action: () => {},
+	choice: {
+		setting: HOST_CARD_STYLE_SETTING,
+		value,
+		current: () => value === "float",
+		hint: "How conversation cards are drawn",
+	},
+});
+
+/** The host's menu WITH its own style line: the one case where the splice can succeed. */
+const rowsWithHostStyleLine = (): FakeRow[] => [...hostRows(), hostStyleRow("neon"), hostStyleRow("float")];
+
+/** Every value the menu carries on one setting line, in draw order. */
+const valuesOn = (rows: readonly FakeRow[], setting: string): string[] =>
+	rows.filter((row) => row.choice?.setting === setting).map((row) => row.choice?.value ?? "");
+
+test("the host's own Card style line carries the registered value, and no second line is contributed", () => {
+	installCardStyleRows();
+	registerCardStyle("loon", { id: "loon.cute", label: "cute", frame: cardStyleFrame });
+	const host = createFakeHost({ rows: rowsWithHostStyleLine() });
+	installCaptureBackend(host.ui);
+
+	host.buildMenu();
+
+	assert.deepEqual(host.toggleLines(), ["Card style ○ neon ● float ○ cute"], "one line, in the host's own position");
+	assert.deepEqual(valuesOn(host.liveRows(), HOST_CARD_STYLE_SETTING), ["neon", "float", "cute"]);
+	assert.equal(cardStyleRowMode(), "extended", "the diagnostic says which line the user is seeing");
+	assert.equal(
+		host.liveRows().some((row) => row.choice?.setting === CARD_STYLE_FALLBACK_SETTING),
+		false,
+		"the bridge's own API card style line is not contributed beside it",
+	);
+	assert.equal(
+		snapshotProviders().filter((provider) => provider.id === CARD_STYLE_ROWS_PROVIDER_ID).length,
+		0,
+		"and the fallback registration is withdrawn in the same build",
+	);
+
+	// The value the user picks is the plugin's own, on the host's line.
+	const cute = host.liveRows().find((row) => row.choice?.value === "cute");
+	assert.equal(typeof cute?.action, "function", "the host's renderer needs an action on every row");
+});
+
+test("with no style registered the capture leaves the host's own line exactly as it was", () => {
+	installCardStyleRows();
+	const rows = rowsWithHostStyleLine();
+	const before = [...rows];
+	const host = createFakeHost({ rows });
+	installCaptureBackend(host.ui);
+
+	host.buildMenu();
+
+	assert.deepEqual(host.toggleLines(), ["Card style ○ neon ● float"], "not a value more");
+	assert.equal(rows.length, before.length);
+	assert.ok(rows.every((row, index) => row === before[index]), "the host's own row objects were not even cloned");
+	assert.equal(cardStyleRowMode(), "extended", "the host's line IS the line, with nothing to add to it");
+});
+
+test("a factory that throws restores the host's array exactly, the splice and the appended rows included", () => {
+	installCardStyleRows();
+	registerCardStyle("loon", { id: "loon.cute", label: "cute", frame: cardStyleFrame });
+	// One provider row, so the build contributes an append of its own beside the splice: the rollback has
+	// both to take back, and the splice's own range only lines up again once the append is gone.
+	registerRows(OWNER, { id: "acme.one", page: { host: "Cards" }, rows: () => [row("Provider one")] });
+	const rows = rowsWithHostStyleLine();
+	const before = [...rows];
+	const host = createFakeHost({ rows });
+	installCaptureBackend(host.ui);
+
+	let duringBuild: string[] = [];
+	assert.throws(
+		() =>
+			host.runCustom(() => {
+				rows.map((candidate) => candidate.category ?? "Settings");
+				duringBuild = valuesOn(rows, HOST_CARD_STYLE_SETTING);
+				throw new Error("factory exploded");
+			}),
+		/factory exploded/u,
+	);
+
+	assert.deepEqual(duringBuild, ["neon", "float", "cute"], "the splice really happened during the build");
+	assert.equal(rows.length, before.length, "same length");
+	assert.ok(
+		rows.every((row, index) => row === before[index]),
+		"same order and the same row identities: the host's own objects, not the wrappers",
+	);
+	assert.equal(cardStyleRowMode(), "separate", "the mode follows the array back to the fallback line");
+	assert.equal(
+		snapshotProviders().filter((provider) => provider.id === CARD_STYLE_ROWS_PROVIDER_ID).length,
+		1,
+		"and the fallback line is registered again, so the rollback leaves no half state",
+	);
+});
+
+test("an array that cannot be spliced degrades to the separate line instead of throwing", () => {
+	// The host's line is there and the array refuses every edit (frozen): the splice reports `separate`, so
+	// the bridge's own `API card style` line is what the wiring registers — and the host's menu still
+	// builds, with its own rows exactly as it built them.
+	installCardStyleRows();
+	registerCardStyle("loon", { id: "loon.cute", label: "cute", frame: cardStyleFrame });
+	const rows = Object.freeze(rowsWithHostStyleLine()) as FakeRow[];
+	const before = [...rows];
+	const host = createFakeHost({ rows });
+	installCaptureBackend(host.ui);
+
+	assert.doesNotThrow(() => host.buildMenu(), "a frozen host array never breaks the host's menu");
+
+	assert.equal(cardStyleRowMode(), "separate", "the outcome says the bridge's own line is what the user gets");
+	assert.equal(
+		snapshotProviders().filter((provider) => provider.id === CARD_STYLE_ROWS_PROVIDER_ID).length,
+		1,
+		"and the fallback line is what the wiring contributes",
+	);
+	assert.deepEqual(valuesOn(rows, HOST_CARD_STYLE_SETTING), ["neon", "float"], "nothing was half-written");
+	assert.equal(rows.length, before.length);
+	assert.ok(rows.every((row, index) => row === before[index]), "the host's own rows stay the host's own");
+	assert.deepEqual(getCaptureDiagnostics().lastOutcome, { kind: "injected", injectedRows: 0 });
 });

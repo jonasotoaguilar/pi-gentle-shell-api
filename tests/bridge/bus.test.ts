@@ -22,8 +22,10 @@ import {
 	snapshotTransforms,
 	type RowPlacementLandingRecord,
 } from "../../src/bridge/bus.ts";
+import { registerCardStyle } from "../../src/contract/card-styles.ts";
+import { installEntry } from "../../src/contract/registry.ts";
 import { registerSection } from "../../src/contract/sections.ts";
-import type { RowProviderInput } from "../../src/contract/types.ts";
+import type { CardStyleFrame, RowProviderInput } from "../../src/contract/types.ts";
 
 const REGISTRY = Symbol.for("gentle-pi.shell-api/v2");
 const BRIDGE_BUS = Symbol.for("gentle-pi.shell-api/v2/bridge/bus");
@@ -124,6 +126,54 @@ test("two module copies see one registry, because the registry is the contract's
 		copy.snapshotProviders().map((entry) => entry.id),
 		["from-copy-one", "from-copy-two"],
 	);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The card-style projection: each frame callback is optional ON ITS OWN
+// ---------------------------------------------------------------------------------------------
+
+/** The callback a `line`-only style declares, and the one `tests/contract/card-styles.test.ts` pins. */
+const lineOnlyFrame: CardStyleFrame = { line: (ctx) => ctx.text };
+
+test("a card style that declares only some frame callbacks is a style, not a dropped value", () => {
+	// `CardStyleFrame` makes each callback optional on its own ("Each one is optional on its own"), so a
+	// `line`-only style is a style. A projection that required all three dropped it while the contract's
+	// `cardStyleValues()` still listed it, so it never reached the style line and could not be selected.
+	registerCardStyle("acme", { id: "line-only", label: "line only", frame: lineOnlyFrame });
+	registerCardStyle("acme", { id: "top-only", label: "top only", frame: { top: (ctx) => String(ctx.width) } });
+	registerCardStyle("acme", { id: "bottom-only", label: "bottom only", frame: { bottom: () => "▙" } });
+
+	const styles = snapshotCardStyles();
+
+	assert.deepEqual(
+		styles.map((style) => style.id),
+		["bottom-only", "line-only", "top-only"],
+		"every declared value reaches the line, in the contract's (order, owner, id) order",
+	);
+	const lineOnly = styles.find((style) => style.id === "line-only");
+	assert.equal(typeof lineOnly?.frame.line, "function", "the declared callback is carried by reference");
+	assert.equal(lineOnly?.frame.top, undefined, "an undeclared callback stays absent, it is never invented");
+	assert.equal(lineOnly?.frame.bottom, undefined);
+});
+
+test("a frame callback that is declared but not callable is still refused by the projection", () => {
+	// The registry slot is shared with every evaluated copy of the package, so the projection does not
+	// trust what it reads. `installEntry` writes a value the contract's own registration refuses, which is
+	// the only way to reach this: a `line`-only style is a style, a `line: "text"` style is not.
+	installEntry("card-styles", "acme", "uncallable", {
+		owner: "acme",
+		id: "uncallable",
+		label: "uncallable",
+		frame: { line: "not a function" },
+	});
+	installEntry("card-styles", "acme", "empty-frame", {
+		owner: "acme",
+		id: "empty-frame",
+		label: "empty frame",
+		frame: {},
+	});
+
+	assert.deepEqual(snapshotCardStyles(), [], "nothing that cannot paint is offered on the style line");
 });
 
 // ---------------------------------------------------------------------------------------------

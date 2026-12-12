@@ -5,7 +5,15 @@ sources:
   - src/types.ts
   - src/slot.ts
   - src/forward.ts
-verified: 0c9dc71
+  - src/contract/types.ts
+  - src/contract/shell.ts
+  - src/contract/host.ts
+  - src/contract/selections.ts
+  - src/contract/card-styles.ts
+  - src/contract/tool-designs.ts
+  - src/contract/message-designs.ts
+  - src/bridge/tool-design-wiring.ts
+verified: 5accd3f
 status: draft
 ---
 
@@ -74,15 +82,19 @@ control it. The same owner never gets a suffix: he is updating his own entry.
 | section `rowLabel` | named | shape-checked, then the same disambiguation; derived labels never collide because derivation runs over the whole build |
 | section `lines`/`meta` output | - | content, not identity; identical bodies are legitimate |
 | card style `id` / `label` | keyed / named | id replaced; label must be unique across owners, conflict → refused + reported (a card style label is a value on one line) |
+| card style `id` / `label`, host values | keyed | the host's own `Card style` values (`native`, `neon`, `float`) are refused as an id and as a label, so a plugin cannot impersonate the host's own framing; a stored selection naming one answers `native`, never `missing` |
+| card style `preview` | - | the style's own depiction in the customize preview, `() => ({ title, sample })`: optional, asked lazily when the menu is built, and a throw or a wrong shape costs that one picture (reported once) without reaching the menu |
 | transform `id` | keyed | replaced in place, reported |
 | tool design `(line, scope, id)` | keyed | replaced, reported (the original already reports here) |
 | tool design `label` | named, per line | a second owner using the same label on one line is refused + reported |
 | tool design `tool` | join point | one unscoped design per tool; scoped designs coexist |
+| design `id` / `label`, host words | keyed | `native` and `default` are the host's own words for its card: refused as an id AND as a label on both design surfaces, reported |
 | message design `(customType, id)` | keyed | replaced, reported |
 | message design `customType` / `types` | join point | one design line owns a type; a second **line** claiming it is refused + reported |
 | message design `label` | named, per line | the label *is* the value on the switch: unique per line, else refused + reported |
-| store file | keyed | one file per owner: `<configHome>/gentle-shell/<owner>.json`. An owner string is validated (no separators, no traversal) so it can never address another owner's file |
+| store file | keyed | one file per owner: `<configHome>/gentle-shell/<owner>.json`. An owner string is validated (no separators, no traversal) so it can never address another owner's file. A plugin reaches its own file as `shell.store` on the handle it declared itself with; there is no id-taking `createStore`, so another owner's file is not addressable at all |
 | store key | keyed | owner-local by construction; same key re-set by the same owner overwrites |
+| selection value | user state | a switch's value spans owners, so it is not in an owner's store: one selection document holds a map per switch space (`tool`, `message`, `card-style`) and one reader installed by the host answers every owner's switch. The `card-style` space holds a single value, under `$` |
 | order ties | - | always `(order, owner, id)`; load order never decides |
 | `categoryPlacement` | join point | applies only to a page the owner just defined; joining an existing page keeps its position, and asking for both is refused + reported |
 
@@ -94,8 +106,8 @@ never a silent no-op.
 
 One record per owner, built by the same boundary every registration passes through:
 
-- `accepted` per surface, `replaced` ids, `refused` reasons, `name-conflicts` with both owners,
-  `unresolved-joins`;
+- `accepted` per surface, `replaced` entries, `refused` reasons (an `unresolved-join` is one of
+  them), and `nameConflicts` naming both owners;
 - the report is readable from the library (`shell.report()`), and each host decides how to show
   it: the original paints a `degraded` INTEGRATIONS line, and that is a host concern.
 
@@ -107,12 +119,14 @@ const shell = createShellApi({ owner, contract: 2 });
 shell.rows.register({ id, name?, page, order?, placement?, rows(ctx) }): () => void
 shell.pages.define({ id, title, order?, categoryPlacement? }): () => void
 shell.sections.register({ id, title, rowLabel?, defaultVisible?, order?, placement?, lines(ctx), meta?(ctx) }): () => void
-shell.cardStyles.register({ id, label, frame }): () => void
+shell.cardStyles.register({ id, label, preview?, frame }): () => void
+shell.cardStyles.resolve(): CardStyleSelection
+shell.cardStyles.lines(): readonly CardStyleValue[]
 shell.transforms.register({ id, order?, transform }): () => void
 shell.toolDesigns.register(design | readonly design[]): () => void
 shell.toolDesigns.resolve(tool, args?): ToolDesignSelection
 shell.messageDesigns.register(design | readonly design[]): () => void
-shell.store.get(key, fallback) / shell.store.set(key, value)
+shell.messageDesigns.resolve(customType): MessageDesignSelection
 shell.repaint(): RepaintResult
 shell.report(): OwnerReport
 ```
@@ -120,32 +134,50 @@ shell.report(): OwnerReport
 `rows(ctx)` is lazy on purpose: the host rebuilds the panel, so a static array cannot reflect
 state. `page` is the union `{ own: { id, title } } | { join: { owner, id } } | { host: string }`.
 
-## What stays outside the package
+## What a plugin's bundle cannot own
 
-The library is inlined into each plugin's bundle. It cannot patch the host, so it cannot own:
+The library is inlined into each plugin's bundle and a bundle cannot patch the host, so none of this
+belongs on the plugin entry:
 
 - session arming, the presence gate, the widget capture (`Array.prototype.map` swap), the
   customize-row provider registry, sidebar rail interception, hover-slot claiming, card-style
   wiring, tool/message renderer adoption, `setStatus` painting, filesystem attribution.
 
-Those live behind one seam the host implements:
+They live in the package's own host-side entry, `./bridge` (Node builtins allowed, and the exported
+session factory is what installs, so importing it has no side effect), and behind one seam a host may
+implement instead:
 
 ```ts
 interface ShellHost {
-  addRows?(owner: string, page: PageRef, rows: readonly Row[]): () => void;
-  addSection?(owner: string, section: SectionDescriptor): () => void;
-  addCardStyle?(owner: string, style: CardStyle): () => void;
-  addTransform?(owner: string, transform: Transform): () => void;
-  bindToolRenderer?(owner: string, resolve: ToolResolver): () => void;
-  adoptMessageRenderer?(owner: string, design: MessageDesign): () => void;
-  repaint(): boolean;
-  store?: StoreBackend;
+  readonly contract: number;
+  addRows?(registration: ShellHostRegistration): Disposer | void;
+  addSection?(registration: ShellHostRegistration): Disposer | void;
+  addPage?(registration: ShellHostRegistration): Disposer | void;
+  addCardStyle?(registration: ShellHostRegistration): Disposer | void;
+  addTransform?(registration: ShellHostRegistration): Disposer | void;
+  addToolDesign?(registration: ShellHostRegistration): Disposer | void;
+  addMessageDesign?(registration: ShellHostRegistration): Disposer | void;
+}
+
+interface ShellHostRegistration {
+  readonly surface: "rows" | "sections" | "pages" | "card-styles" | "transforms" | "tool-designs" | "message-designs";
+  readonly owner: string;
+  readonly id: string;
+  readonly value: unknown;
 }
 ```
 
-`adopt(shell, host)` lives in the package's `./adopt` entry so the plugins and the host agree on
-one shape. A host that implements no seam loses nothing but the features it does not support, and
-the report says which payloads went unsupported.
+`adopt(host)` lives in the package's `./adopt` entry so the plugins and the host agree on one shape.
+A host that leaves a method out loses only the feature it cannot paint: every payload it could not take
+comes back in `AdoptResult.unsupported` as a `HostRefusal` with one code (`incompatible-contract`,
+`invalid-host`, `invalid-payload`, `no-seam`, `seam-threw`). The seam carries no repaint and no store:
+the frame is the host's own surface, and the per-owner store is the plugin's own
+(`src/contract/store.ts`, reached as `shell.store`), not a capability the host supplies.
+
+No installed host implements this seam. Gentle Shell as verified reaches the package the other way
+round, through `./bridge` and the hooks it does expose (its `ctx.ui.custom` factory, the rail map,
+`ctx.ui.setStatus`, the tool and message renderer hooks), which is why the bridge, not `adopt()`, is
+what attaches today.
 
 ## Migration
 
@@ -155,7 +187,7 @@ the report says which payloads went unsupported.
 | `0.1.1` `sidebar: { key, bottom, rail: { render(width) } }` | `shell.sections.register({ id, title, placement: { after: "agents" }, lines(ctx) })` the host renders |
 | `0.1.1` `palette` / `header` | dropped: no host consumes them, so they ship nothing |
 | original `api.registerRows(provider)` | `shell.rows.register(provider)` with `id`, `page`, `rows(ctx)` |
-| original `api.createStore(pluginId)` | `shell.store` (owner already declared) |
+| original `api.createStore(pluginId)` | `shell.store`: the owner's own document, one file per owner under the config home. It takes no plugin id, because `createShellApi({ owner })` declared the owner once, so the cross-owner file addressing the original allowed is gone |
 | original `api.requestRepaint()` | `shell.repaint()` |
 | original bare `id` identity | `(owner, id)`; the prefix disappears from ids |
 

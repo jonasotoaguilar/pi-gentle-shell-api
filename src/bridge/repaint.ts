@@ -6,7 +6,7 @@
 // a report can say why a toggle did nothing.
 //
 // Why a write needs a frame: Gentle Shell repaints a rail part only when its digest changes or when
-// the layout's revision counter moves (`/home/jona/dev/upstream/gentle-shell/lib/shell-sidebar-layout.ts:310-350`),
+// the layout's revision counter moves (`lib/shell-sidebar-layout.ts:310-350`),
 // and the counter is bumped by a part owner:
 //
 // ```ts

@@ -6,7 +6,7 @@
 // structural, never imported from the host, because Pi loads every extension through its own loader
 // and this package cannot depend on the host's modules.
 //
-// Every shape below is verified against upstream `/home/jona/dev/upstream/gentle-shell`; the citation
+// Every shape below is verified against upstream the Gentle Shell checkout; the citation
 // is on the member that needs it. A shape the explorer could not confirm is marked UNCONFIRMED.
 
 import type { RowChoice, RowLabel, RowPreview } from "../contract/types.ts";
@@ -31,7 +31,7 @@ export type ShellCommandList = readonly ShellCommandEntry[];
  * case: no bus means the `Symbol.for` slot is the only channel.
  *
  * Host coupling: Gentle Shell itself subscribes this way
- * (`/home/jona/dev/upstream/gentle-shell/extensions/gentle-agent-status.ts:67`,
+ * (`extensions/gentle-agent-status.ts:67`,
  * `extensions/gentle-design.ts:96`) and emits this way (`extensions/gentle-shell.ts:3300`).
  */
 export type ShellEventUnsubscribe = () => void;
@@ -53,7 +53,7 @@ export type ShellSessionHandler = (event: unknown, ctx: ShellSessionContext) => 
 /**
  * Pi's tool-renderer hook: the sanctioned way to choose how a tool's card is drawn.
  *
- * Host coupling: `/home/jona/dev/upstream/gentle-shell/extensions/quiet-tools.ts:816-818` registers a
+ * Host coupling: `extensions/quiet-tools.ts:816-818` registers a
  * resolver with exactly this shape (and treats its absence as a normal host).
  */
 export type ShellToolRendererResolver = (toolName: string, next: () => unknown) => unknown;
@@ -114,7 +114,7 @@ export interface ShellTuiLike {
 /**
  * The inline helpers a row's `action` receives, so a row never opens a nested native dialog.
  *
- * Host coupling: `/home/jona/dev/upstream/gentle-shell/lib/visual-customize-view.ts:126-135`
+ * Host coupling: `lib/visual-customize-view.ts:126-135`
  * (`CustomizeInline`).
  */
 export interface HostInlineHelpers {
@@ -126,7 +126,7 @@ export interface HostInlineHelpers {
 /**
  * A row as the host's own renderer understands it.
  *
- * Host coupling: `/home/jona/dev/upstream/gentle-shell/lib/visual-customize-view.ts:107-124`.
+ * Host coupling: `lib/visual-customize-view.ts:107-124`.
  * `category` is a closed union in the host's own type (`:105`); it is a `string` here on purpose,
  * because the bridge contributes rows to PLUGIN pages, and the original shipped arbitrary page names
  * through the same renderer.
@@ -144,7 +144,7 @@ export interface HostCustomizeRow {
 /**
  * Gentle Shell's fullscreen rail state, as far as the bridge reads it.
  *
- * Host coupling: `/home/jona/dev/upstream/gentle-shell/lib/shell-sidebar.ts:6-37` — the state is
+ * Host coupling: `lib/shell-sidebar.ts:6-37` — the state is
  * stored on the terminal under `Symbol.for("gentle-pi.experimental-sidebar.state")`, and `parts` maps
  * a rail part name to the component the host paints for it.
  */

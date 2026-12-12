@@ -24,7 +24,7 @@ status: draft
 | **Forwarder** | `forwardToShellApi` in the `./forward` entry: reads every contribution that passed validation, guards its callbacks, calls `addRows`/`addSidebarSection` on the host's seam, reports payloads no seam can take, and returns a disposer. |
 | **Guard** | The wrapper that turns a throwing or rejecting plugin callback into a fallback value plus a report. |
 | **Host** | Gentle Shell. It reads the box and paints. It owns file reads, including `plugins.json`. |
-| **Leaf** | A module with no filesystem, no Pi API and no host internals. The plugin-side entry must be one. |
+| **Leaf** | A module with no filesystem, no Pi API and no host internals. The v1 plugin entry `.` is one. The v2 plugin entry `./contract` is not a leaf: it reaches `node:fs`, `node:os` and `node:path` through the owner's own store (`shell.store`) for the plugin's own file, and still nothing of the host's. |
 | **Owner** | The id prefix and the `owner` field of a contribution; the unit `plugins.json` orders. |
 | **Reader** | The host-side half: `contributionSlot`, `readContributions`, `guard`, the report. Shipped as `./reader`. |
 | **Seam** | The additive hook a host implements to receive contributions: `ShellSeams` with `addRows` and `addSidebarSection`, defined in `./forward`. No installed Gentle Shell exposes it (rows are built in a local array inside `/gentle:customize`, and the sidebar rail paints only `todo`, `jobs`, `agents`, `footer`), so a host change is required ([ADR 0002](adr/0002-collision-rules-from-b-over-a.md)). |

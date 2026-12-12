@@ -7,7 +7,7 @@
 // original in `finally`, then write the providers' rows into that captured array and invalidate the
 // adapter.
 //
-// Host coupling, re-verified against `/home/jona/dev/upstream/gentle-shell` for this package:
+// Host coupling, re-verified against the Gentle Shell checkout for this package:
 // - `extensions/gentle-shell.ts:3775` hands the factory to `ctx.ui.custom(factory, options)` and
 //   `:3781` constructs the view from the `rows` array the factory closed over;
 // - `lib/visual-customize-view.ts:387` derives the page list with ONE synchronous
@@ -73,10 +73,14 @@
 // The host's own `Sections` rows are patched in place (`./sections-preview.ts`) so their preview lists the
 // shell API's sections too, and a rollback takes that patch back with everything else.
 //
-// The original also extended the host's own `Card style` line in place. That splice belongs to the unit
-// that owns the style document and its line (`card-style-rows`, `card-style-line`), which does not exist
-// yet, so this backend makes no such call and its rollback has no splice to undo. The assertion set that
-// needs it is listed with its owning unit in the T16 report instead of being dropped.
+// The host's own `Card style` line is extended in place by this build path, through the unit that owns the
+// style line (`card-style-rows`, `card-style-line`): `extendCardStyleLineReversibly` splices one row per
+// registered style into that line BEFORE the providers are read — so the values are the host's own rows
+// for this build and no provider is asked to place them — and hands back the exact undo. The rollback
+// takes the splice back with everything else, which is why a factory that throws leaves the host's array
+// with the same length, the same order and the same row objects it built. A build that cannot splice
+// (no host line, an array that refuses the edit) reports `separate` and contributes the bridge's own
+// `API card style` line instead; nothing here throws into the host's menu.
 
 import { resolvePages } from "../contract/pages.ts";
 import { compareCodeUnits } from "../contract/order.ts";
@@ -97,6 +101,7 @@ import {
 	type BridgeRowProvider,
 	type RowPlacementLandingRecord,
 } from "./bus.ts";
+import { extendCardStyleLineReversibly, type CardStyleLineExtension } from "./card-style-rows.ts";
 import { getConfigHome } from "./config.ts";
 import type { HostCustomizeRow } from "./host-types.ts";
 import { recordNotice } from "./notices.ts";
@@ -288,6 +293,8 @@ interface EarlyInjection {
 	readonly plan: MenuPlan;
 	/** The in-place `Sections` preview patch, when one happened, for the same rollback. */
 	readonly sectionPreview?: SharedSectionsPatch;
+	/** The in-place `Card style` splice, when one happened, for the same rollback. */
+	readonly cardStyle?: CardStyleLineExtension;
 	/** What the build recorded while failing, reported if the injection survives. */
 	readonly failures: readonly RowProviderFailure[];
 }
@@ -602,8 +609,24 @@ function resolveSession(session: CaptureSession, component: HostCustomResult): v
 		state.lastOutcome = { kind: "already-injected", injectedRows: 0 };
 		return;
 	}
-	// Non-enumerable marker on the array: the same menu built twice injects once.
-	Object.defineProperty(captured, CAPTURE_INJECTED, { value: true, enumerable: false, configurable: true });
+
+	// The host's own `Card style` line is extended BEFORE the providers are read: the rows this package's
+	// styles contribute are the host's own rows for this build, so nothing is asked to place or re-sort
+	// them, and the package's own `Card style` switch is withdrawn in the same breath (it never repeats
+	// the host's line). `separate` is reported by the style unit when there is no line to extend.
+	const cardStyle = extendCardStyleLineReversibly(captured);
+
+	// Non-enumerable marker on the array: the same menu built twice injects once. An array that refuses
+	// even this write (frozen, sealed) cannot receive a row either, so nothing else is written, the splice
+	// is taken back, and the host's own menu keeps working.
+	if (!markInjected(captured)) {
+		cardStyle.restore();
+		state.lastFailures = [];
+		recordRowPlacementLandings([]);
+		state.lastOutcome = { kind: "injected", injectedRows: 0 };
+		invalidate(component);
+		return;
+	}
 
 	// The host's own `Sections` rows now preview the shell API's sections too. Patched before the rows are
 	// built, so a shell API toggle row's preview reads the same patched list the host paints.
@@ -846,6 +869,20 @@ function removeInjectedTail(early: EarlyInjection): string | undefined {
 }
 
 /**
+ * Mark this menu as injected, or answer `false` when the host's array refuses even that write. A frozen
+ * or sealed array cannot receive a row either, so the caller contributes nothing and the host's menu
+ * keeps working instead of meeting a throw from `defineProperty`.
+ */
+function markInjected(array: HostCustomizeRow[]): boolean {
+	try {
+		Object.defineProperty(array as object, CAPTURE_INJECTED, { value: true, enumerable: false, configurable: true });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Take a provisional injection back out, exactly.
  *
  * The appended rows and the injection marker are undone in place, on the SAME array object the host
@@ -871,11 +908,17 @@ function rollbackEarly(session: CaptureSession): void {
 		);
 	}
 	// The patch went on after the array already held the host's rows, so it comes back AFTER the appended
-	// rows are gone and its recorded indices describe the array it edited again.
+	// rows are gone and its recorded indices describe the array it edited again. The `Card style` splice
+	// comes back last, for the same reason: its range is only correct once the tail append is removed.
 	try {
 		undoSharedSections(early.sectionPreview);
 	} catch {
 		// the host's own previews stay as the host left them
+	}
+	try {
+		early.cardStyle?.restore();
+	} catch {
+		// the host's own rows stay as the host left them
 	}
 	try {
 		Reflect.deleteProperty(array as object, CAPTURE_INJECTED);
@@ -929,28 +972,39 @@ function injectProvisionalRows(session: CaptureSession, array: HostCustomizeRow[
 	session.injecting = true;
 	const state = captureState();
 	let sectionPreview: SharedSectionsPatch | undefined;
+	let cardStyle: CardStyleLineExtension | undefined;
 	try {
+		// The host's own `Card style` line first: its values are the host's own rows for this build, so the
+		// plan below never moves them and the package's own switch line is already withdrawn.
+		cardStyle = extendCardStyleLineReversibly(array);
 		// The host's `Sections` rows are patched BEFORE the host's own `map` reads this array, so the list it
 		// previews already names the shell API's sections. Undone with everything else.
 		sectionPreview = patchSharedSections(array);
 		const build = planMenu(array, { theme: session.theme, configHome: getConfigHome() });
 		const plan = planPlacement(array, build);
-		if (plan.rows.length === 0) return;
+		if (plan.rows.length === 0) {
+			// Nothing to contribute: the array goes back exactly as it was, the splice included.
+			undoSharedSections(sectionPreview);
+			cardStyle.restore();
+			return;
+		}
 		if (!provesPlannedRows(callback, thisArg, plan.planned, plan.rows)) {
 			// The host's own `map` would meet a row it cannot derive a page for. Nothing is written, and the
 			// late path handles this array exactly as it would have on its own.
 			undoSharedSections(sectionPreview);
+			cardStyle.restore();
 			return;
 		}
 		const original = [...array];
 		array.push(...plan.rows);
-		Object.defineProperty(array as object, CAPTURE_INJECTED, { value: true, enumerable: false, configurable: true });
+		markInjected(array);
 		session.early = {
 			array,
 			original,
 			rows: plan.rows,
 			plan,
 			...(sectionPreview === undefined ? {} : { sectionPreview }),
+			...(cardStyle === undefined ? {} : { cardStyle }),
 			failures: build.failures,
 		};
 		state.lastFailures = [...build.failures];
@@ -958,6 +1012,7 @@ function injectProvisionalRows(session: CaptureSession, array: HostCustomizeRow[
 		// The contract isolates a provider's own failure, so reaching this means the array refused the
 		// edit. Nothing of the provisional step stays behind.
 		undoSharedSections(sectionPreview);
+		cardStyle?.restore();
 	} finally {
 		session.injecting = false;
 	}

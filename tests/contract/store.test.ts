@@ -6,12 +6,21 @@
 // file is derived from it, and this module re-validates the owner with the same
 // rule `createShellApi` applies, so no string a caller passes can address
 // another owner's file.
+//
+// The second half of this file is the surface a plugin actually reaches: `shell.store`, the
+// owner's own document on the handle (`createShellApi({ owner })`). It is built from the same
+// `createStoreSurface`, so every guarantee below — one file per owner, a validated owner path, an
+// atomic read-modify-write, no cross-owner addressing, no cache — is kept by the handle too, and
+// the handle cases prove the exposure did not loosen any of them. The handle takes the owner from
+// the plugin's one declaration, which is why there is no `createStore(pluginId)` here to open
+// somebody else's file with (S4).
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { CONTRACT_VERSION, createShellApi } from "../../src/contract/index.ts";
 import { createStoreSurface } from "../../src/contract/store.ts";
 
 const OWNER = "acme-workspace";
@@ -252,6 +261,142 @@ test("a second surface on the same owner and directory sees the first one's writ
 	assert.equal(second.get("theme", "unset"), "dark");
 	second.set("theme", "light");
 	assert.equal(first.get("theme", "unset"), "light", "the last writer wins, exactly as two processes would");
+});
+
+// ---------------------------------------------------------------------------------------------
+// `shell.store`: the owner's document, reached from the handle a plugin declares itself with
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Point `createShellApi`'s store at one scratch config home for the rest of the test. The handle
+ * resolves the path from the live environment (as every `StoreSurface` does), so the environment is
+ * the one injectable knob the public surface has, and it is restored afterwards.
+ */
+function useConfigHome(t: TestContext, configHome: string): void {
+	const previous = process.env.GENTLE_PI_CONFIG_HOME;
+	process.env.GENTLE_PI_CONFIG_HOME = configHome;
+	t.after(() => {
+		if (previous === undefined) delete process.env.GENTLE_PI_CONFIG_HOME;
+		else process.env.GENTLE_PI_CONFIG_HOME = previous;
+	});
+}
+
+/** The handle a plugin declares itself with, exactly as the contract entry documents it. */
+function handle(owner: string): ReturnType<typeof createShellApi> {
+	return createShellApi({ owner, contract: CONTRACT_VERSION });
+}
+
+test("the handle's store reads and writes the owner's own file", (t) => {
+	const configHome = scratch(t);
+	useConfigHome(t, configHome);
+	const api = handle(OWNER);
+
+	assert.equal(api.store.owner, OWNER, "the store carries the owner the handle declared, not one the caller names");
+	assert.equal(api.store.path, documentPath(configHome, OWNER), "and the one file that owner owns");
+	assert.equal(api.store, api.store, "one surface object, not a fresh one per access, so its problems record survives");
+	assert.ok(Object.isFrozen(api.store), "a plugin cannot rewrite the surface it was handed");
+
+	assert.equal(api.store.get("theme", "light"), "light", "no file yet is an empty store, not a problem");
+	assert.deepEqual(api.store.problems(), []);
+	api.store.set("theme", "dark");
+	api.store.set("columns", 3);
+
+	assert.equal(api.store.get("theme", "light"), "dark");
+	assert.equal(api.store.get("columns", 0), 3);
+	assert.deepEqual(
+		readDocument(configHome, OWNER),
+		{ schemaVersion: 1, values: { theme: "dark", columns: 3 } },
+		"the handle writes the module's own document shape",
+	);
+	assert.deepEqual(readdirSync(storeDirectory(configHome)), [`${OWNER}.json`], "one file for the owner, nothing else");
+	assert.deepEqual(api.store.problems(), []);
+});
+
+test("two owners in one process write two files: no key crosses and no file is shared", (t) => {
+	const configHome = scratch(t);
+	useConfigHome(t, configHome);
+	const app = handle(OWNER);
+	const comments = handle("acme-comments");
+
+	assert.notEqual(app.store.path, comments.store.path, "two owners can never share one file");
+	app.store.set("theme", "dark");
+	comments.store.set("theme", "light");
+	app.store.set("only-app", 1);
+
+	assert.equal(app.store.get("theme", "unset"), "dark");
+	assert.equal(comments.store.get("theme", "unset"), "light", "the same key is owner-local");
+	assert.equal(comments.store.get("only-app", 0), 0, "one owner's key is not readable through another handle");
+	assert.deepEqual(
+		readdirSync(storeDirectory(configHome)).sort(),
+		["acme-comments.json", `${OWNER}.json`],
+		"one file per owner, nothing else",
+	);
+});
+
+test("a value survives a re-created handle, and no handle caches another config home's file", (t) => {
+	const firstHome = scratch(t);
+	const secondHome = scratch(t);
+	useConfigHome(t, firstHome);
+	const first = handle(OWNER);
+	first.store.set("theme", "dark");
+
+	// A second handle for the same owner reads the file, not a copy of it: the registry is shared,
+	// the store is not cached, so a re-created handle sees what the first one wrote.
+	assert.equal(handle(OWNER).store.get("theme", "unset"), "dark");
+
+	// A handle declared under another config home resolves the other file. Nothing keyed by owner
+	// alone is remembered between them, which is what "no cache across config homes" means here.
+	process.env.GENTLE_PI_CONFIG_HOME = secondHome;
+	const second = handle(OWNER);
+	assert.equal(second.store.path, documentPath(secondHome, OWNER));
+	assert.notEqual(first.store.path, second.store.path);
+	assert.equal(second.store.get("theme", "unset"), "unset", "the second home holds nothing from the first");
+	second.store.set("theme", "neon");
+	assert.equal(first.store.get("theme", "unset"), "dark", "and the first handle keeps the home it resolved");
+	assert.deepEqual(readdirSync(storeDirectory(firstHome)), [`${OWNER}.json`], "no second file appeared in the first home");
+});
+
+test("a malformed document on the owner's file degrades instead of throwing", (t) => {
+	const configHome = scratch(t);
+	mkdirSync(storeDirectory(configHome), { recursive: true });
+	writeFileSync(documentPath(configHome, OWNER), "{ not json", "utf8");
+	useConfigHome(t, configHome);
+	const api = handle(OWNER);
+
+	assert.equal(api.store.get("theme", "light"), "light", "a broken preference file costs the owner his preferences, never his shell");
+	assert.deepEqual(
+		api.store.problems().map((problem) => problem.kind),
+		["invalid-json"],
+	);
+
+	api.store.set("theme", "dark");
+	assert.equal(api.store.get("theme", "light"), "dark");
+	assert.deepEqual(api.store.problems(), [], "the successful write repaired the file and cleared the record");
+	assert.deepEqual(readDocument(configHome, OWNER), { schemaVersion: 1, values: { theme: "dark" } });
+});
+
+test("the handle's store cannot address another owner, and an owner that would escape is refused", (t) => {
+	const configHome = scratch(t);
+	useConfigHome(t, configHome);
+	mkdirSync(storeDirectory(configHome), { recursive: true });
+	const victimPath = join(configHome, "victim.json");
+	const victim = JSON.stringify({ schemaVersion: 1, values: { stolen: true } });
+	writeFileSync(victimPath, victim, "utf8");
+	const api = handle(OWNER);
+
+	assert.deepEqual(
+		Object.keys(api.store).sort(),
+		["get", "owner", "path", "problems", "set"],
+		"no accessor takes another owner's name, so another owner's file is not addressable",
+	);
+
+	// The owner is declared once, in `createShellApi`, and the same rule the module applies is what
+	// `createShellApi` applies first: a hostile owner never reaches a path.
+	for (const owner of ["../victim", "..", "app/other", "app\\other", "", ".", "APP"]) {
+		assert.throws(() => handle(owner), /invalid shell api owner/, `the owner ${JSON.stringify(owner)} must be refused`);
+	}
+	assert.equal(readFileSync(victimPath, "utf8"), victim, "nothing outside the store directory was written");
+	assert.deepEqual(readdirSync(storeDirectory(configHome)), [], "and nothing was created inside it either");
 });
 
 test("a store handle exposes only its own owner's file", (t) => {

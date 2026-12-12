@@ -6,7 +6,7 @@
 // reported out of band:
 //
 // - a message produced while a context exists is shown with `ctx.ui.notify(message, level)`
-//   (host coupling: `/home/jona/dev/upstream/gentle-shell/extensions/gentle-shell.ts:1592,1884,2071`
+//   (host coupling: `extensions/gentle-shell.ts:1592,1884,2071`
 //   use exactly that call and that level vocabulary);
 // - a message produced before any context exists (module load of a copy, an entry-time failure) is
 //   buffered here and flushed ONCE on the first session that has a UI;

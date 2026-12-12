@@ -1,5 +1,8 @@
 // The v2 shell api contract's public types. Nothing here has runtime behaviour,
-// so the entry can re-export them all without pulling a module in.
+// so the entry can re-export them all without pulling a module in: the one
+// import below is `import type`, which is erased.
+
+import type { StoreSurface } from "./store.ts";
 
 /** Removes the registration that returned it. Idempotent: a second call changes nothing. */
 export type Disposer = () => void;
@@ -129,6 +132,12 @@ export interface ShellApi {
 	readonly messageDesigns: MessageDesignsSurface;
 	readonly cardStyles: CardStylesSurface;
 	readonly transforms: TransformsSurface;
+	/**
+	 * The owner's own document: the one file that owner owns under the config home, read and written
+	 * atomically. It takes no owner, because the handle already carries the one the plugin declared,
+	 * so another owner's file is not addressable from here by construction.
+	 */
+	readonly store: StoreSurface;
 	/**
 	 * Ask the host for one differential frame, so a change is visible now instead of on the next
 	 * unrelated rebuild. It takes no owner: the handle already carries one, and the frame request is
@@ -882,6 +891,13 @@ export interface CardStyleInput {
 	readonly name?: string;
 	readonly order?: number;
 	readonly frame: CardStyleFrame;
+	/**
+	 * Optional depiction of this value, drawn in the customize preview. It is asked when the menu is
+	 * rendered, never at registration, and it fails closed like a `frame` callback: a throw or an answer
+	 * that is not `{ title, sample }` costs this value its picture and nothing else, and is reported on
+	 * the owner's report. Absent is not a failure: the consumer draws its own literal instead.
+	 */
+	preview?(): RowPreview;
 }
 
 /**
@@ -897,6 +913,8 @@ export interface CardStyle {
 	readonly name?: string;
 	readonly order?: number;
 	readonly frame: CardStyleFrame;
+	/** The author's own depiction, kept by reference so it stays live. Absent when nobody declared one. */
+	preview?(): RowPreview;
 }
 
 /**
