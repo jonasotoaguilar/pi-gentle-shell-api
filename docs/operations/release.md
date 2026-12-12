@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: becdf65
+verified: 56ed85a
 status: draft
 ---
 
@@ -34,7 +34,10 @@ flowchart LR
 | `release-verify` | The release exists; the tag points at the released commit; npm `latest` equals the version; and the **published tarball** ships every file its `exports` declares. |
 
 The workflow publishes to npm itself, idempotently: if `npm view name@version` already
-answers, it skips the publish and still creates the GitHub Release.
+answers, it skips the publish and still creates the GitHub Release. The publish job
+installs `devDependencies` (`npm ci`) before packing, because `prepack` builds `dist/`
+with `tsc` there and that job starts from a clean checkout: preflight's build lives in
+another job's workspace and is not carried over.
 
 `package.json` declares `prepack: npm run build`, so `npm pack` and `npm publish` build
 `dist/` first from any state. Without that hook a publish from a clean tree ships

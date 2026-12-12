@@ -132,6 +132,12 @@ jobs:
       - name: Install a current npm (trusted publishing requirement)
         run: npm install -g npm@12
 
+      # `prepack` builds `dist/` before the tarball is packed, so the compiler and
+      # the type definitions must be installed here too: this job starts from a
+      # clean checkout, and preflight's build lives in another job's workspace.
+      - name: Install devDependencies for the pack build
+        run: npm ci
+
       # Idempotent per version: npm cannot republish, so a tag whose version the
       # registry already has — the by-hand bootstrap publish of a new package, or
       # a re-run after a later step failed — is reported and the GitHub Release
