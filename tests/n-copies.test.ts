@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import test, { beforeEach } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Contribution, ContributionReport, PluginRow } from "../src/types.ts";
+import { createFakeHost } from "./bridge/fake-host.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
@@ -421,4 +422,249 @@ test("the static checker catches a planted violation in a copy of a source strin
 
 	// The checker is scoped to module scope: a local variable is not shared state.
 	assert.deepEqual(moduleScopeViolations("export function inside(): void {\n\tlet local = 0;\n}\n"), [], "a function-scope let is not module state");
+});
+
+// =============================================================================================
+// Contract v2 (S3, T24): N inlined copies of the package, one box, one registry, one wrapper
+// =============================================================================================
+//
+// The v1 cases above pin the versioned `gentle-pi.contributions/v1` box. The v2 package inlines the
+// whole source tree a second time (a plugin bundle carries `contract/` and `bridge/` with it), so the
+// copies below are a full recursive copy of `src/`, evaluated as separate module instances: they share
+// nothing but `globalThis`, which is exactly what an inlined bundle gives two plugins in one process.
+//
+// The static module-scope check above stays scoped to the v1 leaf modules: run recursively it also
+// matches two immutable `Set` LITERALS in `src/bridge/card-style-wiring.ts` (a reset-parameter list and
+// a zero-width-mark list), which are constants rather than shared mutable state. Widening it would
+// report a false positive, so the v2 coverage below is behavioural instead: one registry, one entry per
+// identity, one wrapper, one selection reader.
+
+const V2_COPIES = 3;
+const SHELL_API_V2 = Symbol.for("gentle-pi.shell-api/v2");
+const SELECTION_STORE_V2 = Symbol.for("gentle-pi.shell-api/v2/selections");
+const CAPTURE_WRAPPED_V2 = Symbol.for("gentle-pi.shell-api/v2/bridge/capture/wrapped");
+
+interface V2ShellApi {
+	readonly owner: string;
+	readonly rows: { register(input: unknown): () => void };
+	readonly toolDesigns: { register(input: unknown): () => void };
+}
+
+interface V2Contract {
+	readonly CONTRACT_VERSION: number;
+	readonly SHELL_API: symbol;
+	createShellApi(input: { readonly owner: string; readonly contract: number }): V2ShellApi;
+	entriesOf(surface: string): ReadonlyArray<{ readonly owner: string; readonly id: string }>;
+	resolveToolDesignSelection(tool: string, args?: unknown): { readonly kind: string; readonly design?: { readonly id: string } };
+}
+
+interface V2Wiring {
+	installToolDesignSelectionStore(): void;
+	readStoredSelection(kind: string, key: string): string | undefined;
+	getToolDesignSelection(line: string): string | undefined;
+	setToolDesignSelection(line: string, id: string): void;
+}
+
+interface V2DesignRows {
+	installToolDesignRows(): () => void;
+}
+
+interface V2SectionsRows {
+	installSectionRows(): () => void;
+}
+
+interface V2Bus {
+	readonly SHELL_API_ROWS_OWNER: string;
+	snapshotProviders(): ReadonlyArray<{ readonly owner: string; readonly id: string; readonly page: unknown }>;
+}
+
+interface V2Arm {
+	armShellApi(ui: unknown): { readonly outcome: string; readonly backend: string };
+}
+
+interface V2Capture {
+	getCaptureDiagnostics(): { readonly armedTargets: number };
+}
+
+interface V2Copy {
+	readonly contract: V2Contract;
+	readonly wiring: V2Wiring;
+	readonly designRows: V2DesignRows;
+	readonly sectionsRows: V2SectionsRows;
+	readonly bus: V2Bus;
+	readonly arm: V2Arm;
+	readonly capture: V2Capture;
+}
+
+/** One copy of the whole v2 source tree: what a plugin bundle carries after inlining. */
+function writeV2SourceTree(directory: string): void {
+	mkdirSync(directory, { recursive: true });
+	writeFileSync(join(directory, "package.json"), `${JSON.stringify({ type: "module" })}\n`);
+	cpSync(SRC, directory, { recursive: true });
+}
+
+async function loadV2Copies(root: string): Promise<V2Copy[]> {
+	const copies: V2Copy[] = [];
+	for (let index = 0; index < V2_COPIES; index += 1) {
+		const directory = join(root, `v2-${index}`);
+		writeV2SourceTree(directory);
+		const load = async (subpath: string) => import(pathToFileURL(join(directory, subpath)).href);
+		copies.push({
+			contract: (await load("contract/index.ts")) as unknown as V2Contract,
+			wiring: (await load("bridge/tool-design-wiring.ts")) as unknown as V2Wiring,
+			designRows: (await load("bridge/tool-design-rows.ts")) as unknown as V2DesignRows,
+			sectionsRows: (await load("bridge/sections-rows.ts")) as unknown as V2SectionsRows,
+			bus: (await load("bridge/bus.ts")) as unknown as V2Bus,
+			arm: (await load("bridge/arm.ts")) as unknown as V2Arm,
+			capture: (await load("bridge/capture.ts")) as unknown as V2Capture,
+		});
+	}
+	return copies;
+}
+
+/** Every copy is a distinct module instance: a shared one would make the assertions vacuous. */
+function assertFreshV2Copies(copies: readonly V2Copy[]): void {
+	const first = copies[0];
+	assert.ok(first !== undefined);
+	for (const copy of copies.slice(1)) {
+		assert.notEqual(first.contract.createShellApi, copy.contract.createShellApi, "each copy evaluates its own contract module");
+		assert.notEqual(first.arm.armShellApi, copy.arm.armShellApi, "and its own arm module");
+		assert.notEqual(first.bus.snapshotProviders, copy.bus.snapshotProviders, "and its own bus adapter");
+	}
+}
+
+async function withV2Copies(run: (copies: V2Copy[]) => Promise<void>): Promise<void> {
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-v2-copies-"));
+	try {
+		await run(await loadV2Copies(root));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
+const v2Registry = (): { entries: Map<string, Map<string, unknown>> } => {
+	const box = (globalThis as unknown as SymbolHolder)[SHELL_API_V2];
+	assert.ok(box !== undefined, "the symbol holds the one registry");
+	return box as unknown as { entries: Map<string, Map<string, unknown>> };
+};
+
+const hostPageProvider = (id: string) => ({ id, page: { host: "Cards" }, rows: () => [] });
+
+test("(v2-a) one registry: every copy writes into the Map at the symbol, and every (owner, id) survives", async () => {
+	await withV2Copies(async (copies) => {
+		assertFreshV2Copies(copies);
+		const holder = globalThis as unknown as SymbolHolder;
+		assert.equal(holder[SHELL_API_V2], undefined, "loading every copy creates no registry");
+
+		const handles = copies.map((copy, index) =>
+			copy.contract.createShellApi({ owner: `copy${index}`, contract: copy.contract.CONTRACT_VERSION }),
+		);
+		handles.forEach((handle) => handle.rows.register(hostPageProvider("rows")));
+
+		const registry = v2Registry();
+		assert.deepEqual([...registry.entries.keys()], ["rows"], "one surface map, created once");
+		// The same id on every copy, kept apart by the owner: that is what `(owner, id)` buys (S4).
+		for (const copy of copies) {
+			assert.deepEqual(
+				copy.contract.entriesOf("rows").map((entry) => [entry.owner, entry.id]),
+				["copy0", "copy1", "copy2"].map((owner) => [owner, "rows"]),
+				"every copy reads every other copy's registration, in insertion order",
+			);
+		}
+		assert.equal(copies[0]?.contract.SHELL_API, SHELL_API_V2, "and every copy agrees on the process-wide symbol");
+		assert.equal(copies[0]?.contract.CONTRACT_VERSION, 2, "the contract version is the package's own");
+	});
+});
+
+test("(v2-b) one registration per identity: every copy's installer leaves ONE provider per shell-api id", async () => {
+	await withV2Copies(async (copies) => {
+		for (const copy of copies) {
+			copy.sectionsRows.installSectionRows();
+			copy.designRows.installToolDesignRows();
+		}
+
+		const owners = copies.map((copy) => copy.bus.SHELL_API_ROWS_OWNER);
+		assert.deepEqual(owners, [owners[0], owners[0], owners[0]], "the package's own owner is one constant, not a per-copy name");
+		for (const copy of copies) {
+			const installed = copy.bus.snapshotProviders().filter((provider) => provider.owner === owners[0]);
+			assert.deepEqual(
+				installed.map((provider) => provider.id),
+				["shell-api.sections", "shell-api.tool-designs"],
+				"each package surface is one provider, however many copies installed it",
+			);
+		}
+
+		// The reverse direction: withdrawing one copy's registration withdraws the one provider, because
+		// every copy wrote the same `(owner, id)` and the last write is the one that stands.
+		const disposers = copies.map((copy) => copy.sectionsRows.installSectionRows());
+		for (const dispose of disposers) dispose();
+		assert.equal(
+			copies[0]?.bus.snapshotProviders().some((provider) => provider.id === "shell-api.sections"),
+			false,
+			"and withdrawing it removes exactly that provider",
+		);
+	});
+});
+
+test("(v2-c) one wrapper: every copy arms the same ui once, and the plugin's rows are injected once", async () => {
+	await withV2Copies(async (copies) => {
+		const host = createFakeHost();
+		copies[1]?.contract
+			.createShellApi({ owner: "acme", contract: 2 })
+			.rows.register({ id: "once", page: { host: "Cards" }, rows: () => [{ label: "Once", preview: () => ({ title: "t", sample: "s" }), action: () => {} }] });
+
+		const outcomes = copies.map((copy) => copy.arm.armShellApi(host.ui));
+		assert.deepEqual(outcomes[0], { outcome: "capture-armed", backend: "capture" }, "the first copy arms");
+		for (const outcome of outcomes.slice(1)) {
+			assert.deepEqual(outcome, { outcome: "already-armed", backend: "capture" }, "every later copy finds the first copy's wrapper");
+		}
+
+		// The marker is an own, `Symbol.for`-keyed property naming the LIVE wrapper, which is what makes
+		// a second copy resolve to `already-armed` without a guard of its own.
+		const marker = (host.ui as unknown as Record<symbol, unknown>)[CAPTURE_WRAPPED_V2];
+		assert.equal(marker, host.ui.custom, "one wrapper, and the marker names it");
+		for (const copy of copies) assert.equal(copy.capture.getCaptureDiagnostics().armedTargets, 1, "one armed target in the process");
+
+		host.buildMenu();
+		assert.deepEqual(host.rendered().filter((label) => label === "Once"), ["Once"], "the plugin's row appears once, not once per copy");
+		assert.equal(host.invalidateCount(), 1, "and the menu was invalidated once");
+	});
+});
+
+test("(v2-d) one selection reader: every copy installs one reader, and one user choice is read by all of them", async () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-v2-selections-"));
+	const previous = process.env.GENTLE_PI_CONFIG_HOME;
+	process.env.GENTLE_PI_CONFIG_HOME = home;
+	try {
+		await withV2Copies(async (copies) => {
+			for (const copy of copies) copy.wiring.installToolDesignSelectionStore();
+
+			const store = (globalThis as unknown as SymbolHolder)[SELECTION_STORE_V2] as { reader?: unknown } | undefined;
+			assert.ok(store !== undefined, "the slot holds the one reader");
+			assert.ok(
+				copies.some((copy) => copy.wiring.readStoredSelection === store.reader),
+				"the slot holds ONE copy's own reader, never a wrapper stacked by the others",
+			);
+
+			// One copy's press is one user choice: every other copy reads it back, and every copy's
+			// contract resolution answers the same design for it.
+			const design = { tool: "bash", id: "heading", label: "heading", apply: (lines: readonly string[]) => [...lines] };
+			copies[0]?.contract.createShellApi({ owner: "acme", contract: 2 }).toolDesigns.register(design);
+			copies[0]?.wiring.setToolDesignSelection("bash", "heading");
+			for (const copy of copies) {
+				assert.equal(copy.wiring.getToolDesignSelection("bash"), "heading", "every copy reads the one stored choice");
+				assert.equal(copy.contract.resolveToolDesignSelection("bash").kind, "design", "and resolves it through the same seam");
+			}
+
+			// Installing again (a reload, a second copy) does not stack a reader either.
+			copies[1]?.wiring.installToolDesignSelectionStore();
+			const again = (globalThis as unknown as SymbolHolder)[SELECTION_STORE_V2] as { reader?: unknown };
+			assert.equal(typeof again.reader, "function", "one reader after a reinstall");
+			assert.equal(copies[0]?.wiring.getToolDesignSelection("bash"), "heading", "and the stored choice still reads");
+		});
+	} finally {
+		if (previous === undefined) delete process.env.GENTLE_PI_CONFIG_HOME;
+		else process.env.GENTLE_PI_CONFIG_HOME = previous;
+		rmSync(home, { recursive: true, force: true });
+	}
 });
