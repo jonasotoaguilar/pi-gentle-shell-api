@@ -126,3 +126,29 @@ export type {
 	ShellUiSurface,
 	ShellWidgetFactory,
 } from "./host-types.ts";
+
+// The backends and the render half, ported leaves-first. Each module keeps its own names; nothing
+// here registers or arms at import time (the session entry does that).
+
+export * from "./capture.ts";
+export * from "./plugin-lines.ts";
+export * from "./sidebar.ts";
+export * from "./sidebar-render.ts";
+export * from "./section-panel.ts";
+export * from "./section-pointer.ts";
+export * from "./card-style-line.ts";
+export * from "./card-style-rows.ts";
+export * from "./card-style-wiring.ts";
+export * from "./tool-design-wiring.ts";
+export * from "./tool-design-adoption.ts";
+export * from "./tool-design-rows.ts";
+export * from "./message-design-wiring.ts";
+export * from "./message-design-adoption.ts";
+export * from "./message-design-rows.ts";
+
+// Two names exist in more than one module today: the width model is the one every backend must agree
+// on, and the host's `Cards` category is declared by both the style line and the message rows. The
+// package exposes one of each here; folding the duplicates into a single owner is a follow-up, not a
+// silent choice.
+export { clipToWidth, hostColumns } from "./card-style-wiring.ts";
+export { HOST_CARD_STYLE_CATEGORY } from "./card-style-line.ts";
