@@ -1,12 +1,12 @@
 {
-  "name": "pi-gentle-shell-contract",
+  "name": "pi-gentle-shell-api",
   "version": "0.1.1",
   "description": "A dependency-free contribution protocol for Gentle Shell plugins, inlined at build time.",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jonasotoaguilar/pi-gentle-shell-contract.git"
+    "url": "git+https://github.com/jonasotoaguilar/pi-gentle-shell-api.git"
   },
   "engines": {
     "node": ">=22.18.0"

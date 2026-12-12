@@ -107,7 +107,7 @@ function sourceEndpoints(root: string, kind: string): Endpoints {
 }
 
 async function withSourceCopies(run: (endpoints: Endpoints) => Promise<void>): Promise<void> {
-	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-src-copies-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-src-copies-"));
 	try {
 		await run(sourceEndpoints(root, "src"));
 	} finally {
@@ -289,7 +289,7 @@ test("(d) a duplicate across copies is refused, first copy wins and is reported 
 });
 
 test("(e) the registry is read at use time, never at import", async () => {
-	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-use-time-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-use-time-"));
 	try {
 		const earlyReaderDir = join(root, "early-reader");
 		writeSourceTree(earlyReaderDir);
@@ -358,7 +358,7 @@ function emittedEndpoints(root: string, emitted: string): Endpoints {
 }
 
 test("built output: (a)-(d) hold across five inlined plugin copies and three reader copies", async () => {
-	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-built-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-built-"));
 	try {
 		const emitted = join(root, "emitted");
 		buildPackage(emitted);

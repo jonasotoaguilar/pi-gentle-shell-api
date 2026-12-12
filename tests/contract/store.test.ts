@@ -18,7 +18,7 @@ const OWNER = "acme-workspace";
 
 /** A config home for one test, removed when that test ends. */
 function scratch(t: TestContext): string {
-	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-contract-store-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-gentle-shell-api-store-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	return root;
 }
