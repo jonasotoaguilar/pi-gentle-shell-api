@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: 54cfaf2
+verified: d06108b
 status: draft
 ---
 
@@ -57,6 +57,6 @@ A published version is immutable. Fix the cause and cut the next patch. Re-runni
 tag is safe because the publish step is idempotent. Never delete a published version, and
 never move or delete a tag without an explicit decision.
 
-## Open questions
+## Name availability
 
-- Package name `pi-shell-contract` availability on npm: unchecked (O5). TBD (owner: jonasotoaguilar).
+`pi-shell-contract` was free on npm when checked (`npm view pi-shell-contract` answered `E404`, 2026-12-11, open question O5). The package is created by the first manual publish; nothing else reserves the name.

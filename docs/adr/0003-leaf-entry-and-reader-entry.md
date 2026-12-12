@@ -8,7 +8,7 @@ sources:
   - src/reader.ts
   - src/slot.ts
   - tests/entries.test.ts
-verified: 54cfaf2
+verified: d06108b
 status: draft
 ---
 
