@@ -184,10 +184,43 @@ test("the reserved labels `native` and `default` are refused", () => {
 	shell.messageDesigns.register(ungrouped("acme.default", "gentle-pi.budget", "default"));
 
 	assert.deepEqual(messageDesignLines(), []);
+	const refused = reportOf("acme").refused;
 	assert.deepEqual(
-		reportOf("acme").refused.map((entry) => entry.code),
+		refused.map((entry) => entry.code),
 		["reserved-label", "reserved-label"],
 	);
+	assert.deepEqual(
+		refused.map((entry) => entry.detail),
+		[
+			'design "acme.native": label "native" is reserved: "native" is the host\'s own identity and "default" is what the menu already shows for it',
+			'design "acme.default": label "default" is reserved: "native" is the host\'s own identity and "default" is what the menu already shows for it',
+		],
+		"the label sentence is the one this surface already refused with",
+	);
+});
+
+test("the reserved ids `native` and `default` are refused with the same code and sentence shape", () => {
+	const shell = shellFor("acme");
+	shell.messageDesigns.register(ungrouped("native", "gentle-pi.budget", "budget"));
+	shell.messageDesigns.register(grouped("default", "alerts", ["gentle-pi.settle"], "quiet"));
+
+	// A switch stores `native` / `default` to mean its own output, so a design carrying that id could
+	// never be selected: the user would see its value as current and nothing would change.
+	assert.deepEqual(messageDesignLines(), [], "a design no switch can select never reaches the menu");
+	const report = reportOf("acme");
+	assert.deepEqual(
+		report.refused.map((entry) => entry.code),
+		["reserved-label", "reserved-label"],
+	);
+	assert.deepEqual(report.refused.map((entry) => entry.detail), [
+		'design "native": id "native" is reserved: "native" is the host\'s own identity and "default" is what the menu already shows for it',
+		'design "default": id "default" is reserved: "native" is the host\'s own identity and "default" is what the menu already shows for it',
+	]);
+
+	// The refusal is about the reserved word and not about ids in general.
+	shell.messageDesigns.register(ungrouped("acme.budget", "gentle-pi.budget", "budget"));
+	assert.deepEqual(valuesByLine(), [["gentle-pi.budget", ["budget"]]]);
+	assert.equal(reportOf("acme").accepted["message-designs"], 1, "only the design that was accepted counts");
 });
 
 test("a following design consumes no label and no type claim", () => {

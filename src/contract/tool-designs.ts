@@ -11,6 +11,9 @@
 // - `label` is the text a human reads on the switch, so two designs of one line may not read the same
 //   words. The second registration is refused whole and the report names the owner that holds it;
 //   a refused registration never happened, so the keeper's report never mentions it.
+// - `native` / `default` are the host's own words for its card, so they are refused as a label AND as
+//   an id: a switch stores them to mean "no design chosen", so a design carrying one could never be
+//   selected — the user would see it as current while nothing changed.
 // - a tool has at most ONE unscoped claim PER LINE. The values of one line are the values of one
 //   switch, so two of them may both answer the same tool. Two unscoped claims of one tool on DIFFERENT
 //   lines would make two switches own the same call, so the second line's registration is refused whole.
@@ -63,7 +66,7 @@ const FOLLOWS_RULE = "`follows`, when declared, must be `{ line, id }` with both
 const SCOPE_RULE =
 	"a scope is { description, matches(call) }: `description` is the one line the menu shows and `matches` answers true or false for one call";
 
-const RESERVED_LABELS: readonly string[] = Object.freeze(["native", "default"]);
+const RESERVED_VALUES: readonly string[] = Object.freeze(["native", "default"]);
 
 /** One tool a design narrows, and the scope that owns its calls. */
 interface ScopedTool {
@@ -308,7 +311,19 @@ function planDesign(owner: string, candidate: unknown): DesignPlan {
 
 	const label = candidate["label"];
 	if (!isText(label)) return { problem: { key, code: "invalid-name", detail: LABEL_RULE } };
-	if (RESERVED_LABELS.includes(label)) {
+	// The host's own words are refused under the code this surface already refuses them with, and the
+	// sentence names the field that took one. An id is checked before the label because a switch stores
+	// that word to mean the host's own card: such a design could never be selected at all.
+	if (RESERVED_VALUES.includes(id)) {
+		return {
+			problem: {
+				key,
+				code: "reserved-label",
+				detail: `id ${JSON.stringify(id)} is reserved: it already means the host's own card, so a switch storing it would name no design`,
+			},
+		};
+	}
+	if (RESERVED_VALUES.includes(label)) {
 		return {
 			problem: {
 				key,
