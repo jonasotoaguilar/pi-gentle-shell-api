@@ -38,6 +38,8 @@ import { renderSections } from "../contract/sections.ts";
 import { reportOf } from "../contract/shell.ts";
 import type {
 	CardStyle,
+	CardStyleContext,
+	CardStyleLineContext,
 	Disposer,
 	OwnerReport,
 	RenderedSection,
@@ -326,14 +328,37 @@ function readCardStyle(value: unknown): CardStyle | undefined {
 	};
 }
 
-/** The three chrome callbacks a style must carry; a style without them cannot be painted. */
+/**
+ * The frame callbacks a style declared, in the contract's own terms: EACH ONE IS OPTIONAL ON ITS OWN.
+ *
+ * A `line`-only style is a style (`CardStyleFrame`), so requiring all three here would drop a value the
+ * contract still lists on the style line — the value would be unreachable and unselectable. What is
+ * NOT weakened is a declared callback that is not a function: the slot is shared with every evaluated
+ * copy of the package, so a value the contract would have refused is dropped here instead of trusted.
+ * A frame declaring none of the three paints nothing and is not a style either.
+ */
 function readFrame(value: unknown): CardStyle["frame"] | undefined {
 	if (!isRecord(value)) return undefined;
-	const top = readFunction<CardStyle["frame"]["top"]>(value["top"]);
-	const line = readFunction<CardStyle["frame"]["line"]>(value["line"]);
-	const bottom = readFunction<CardStyle["frame"]["bottom"]>(value["bottom"]);
-	if (top === undefined || line === undefined || bottom === undefined) return undefined;
-	return { top, line, bottom };
+	const top = readPhase<CardStyleContext>(value, "top");
+	const line = readPhase<CardStyleLineContext>(value, "line");
+	const bottom = readPhase<CardStyleContext>(value, "bottom");
+	if (top === false || line === false || bottom === false) return undefined;
+	if (top === undefined && line === undefined && bottom === undefined) return undefined;
+	return {
+		...(top === undefined ? {} : { top }),
+		...(line === undefined ? {} : { line }),
+		...(bottom === undefined ? {} : { bottom }),
+	};
+}
+
+/**
+ * One frame phase: the declared callback, `undefined` when nothing was declared, or `false` when
+ * something was declared that cannot be called.
+ */
+function readPhase<Ctx>(source: Record<string, unknown>, phase: string): ((ctx: Ctx) => string) | false | undefined {
+	const declared = source[phase];
+	if (declared === undefined) return undefined;
+	return readFunction<(ctx: Ctx) => string>(declared) ?? false;
 }
 
 function readTransform(value: unknown): Transform | undefined {

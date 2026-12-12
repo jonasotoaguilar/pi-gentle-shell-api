@@ -580,6 +580,49 @@ test("the fallback provider is registered only while the separate line is what t
 });
 
 // ---------------------------------------------------------------------------------------------
+// The rule: the package never paints a second line under the host's own setting name
+// ---------------------------------------------------------------------------------------------
+
+test("the package's own switch is withdrawn in the build that finds the host's own line", () => {
+	installCardStyleRows();
+	installCardStyleSwitchRows();
+	style("loon", "loon.cute", { label: "cute" });
+	assert.deepEqual(
+		providerIds().sort(),
+		[CARD_STYLE_ROWS_PROVIDER_ID, CARD_STYLE_SWITCH_ROWS_PROVIDER_ID].sort(),
+		"both are wired while no build has looked at a host menu",
+	);
+
+	extendCardStyleLine(rowsWithHostLine());
+
+	assert.deepEqual(
+		providerIds(),
+		[],
+		"the host's own line carries the choice and the values, so neither package line is contributed",
+	);
+	// The host paints no line in a narrower session: the switch is the only way to reach neon/float.
+	extendCardStyleLine(rowsWithoutHostLine());
+	assert.deepEqual(
+		providerIds().sort(),
+		[CARD_STYLE_ROWS_PROVIDER_ID, CARD_STYLE_SWITCH_ROWS_PROVIDER_ID].sort(),
+		"and it comes back when the host has no line of its own",
+	);
+});
+
+test("a host line that cannot be spliced still keeps the switch off, and the fallback on", () => {
+	// The host PAINTS its own `Card style` line (it is there, the array just refuses the edit), so a switch
+	// line would be the second line under that same setting name this package never paints. The registered
+	// style still reaches the user, on the bridge's own `API card style` line.
+	installCardStyleRows();
+	installCardStyleSwitchRows();
+	style("loon", "loon.cute", { label: "cute" });
+
+	assert.equal(extendCardStyleLine(Object.freeze(rowsWithHostLine()) as HostCustomizeRow[]), "separate");
+
+	assert.deepEqual(providerIds(), [CARD_STYLE_ROWS_PROVIDER_ID], "the fallback line, and no second Card style line");
+});
+
+// ---------------------------------------------------------------------------------------------
 // The package's own switch: float/neon, with the host coupling INJECTED, never required
 // ---------------------------------------------------------------------------------------------
 

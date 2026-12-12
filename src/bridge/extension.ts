@@ -299,6 +299,12 @@ function installDesignWirings(pi: ShellExtensionApi): Disposer[] {
 		installSectionRows(),
 		// The bridge's own `API card style` line (only while the host's own line cannot be extended) and
 		// its `Card style` switch: rows that decide their shape when the menu is built.
+		//
+		// The switch is asked for here, unconditionally, because at this point no build has seen a host
+		// menu yet. The RULE that keeps it from being a second line is in `./card-style-rows.ts`: the
+		// package never paints a line under the host's own setting name while the host paints one, so the
+		// registration is withdrawn by the first build that locates the host's own `Card style` line and
+		// comes back only when the host has none of its own.
 		installCardStyleRows(),
 		installCardStyleSwitchRows(),
 		// The per-tool DESIGN bus: the customize rows need no `tui`, and the ONE

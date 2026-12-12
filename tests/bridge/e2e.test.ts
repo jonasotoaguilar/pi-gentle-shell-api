@@ -48,28 +48,34 @@
 //
 // ## RED evidence
 //
-// These cases pin behaviour that already existed and was green; there was no honest failing-first
+// The ported cases pin behaviour that already existed and was green; there was no honest failing-first
 // cycle to run for the ports. They are not vacuous: the file was re-run against a copied source tree
 // with (a) `disableCaptureBackend()` removed from `disposeSession` and (b) `installToolDesignRows()`
 // removed from `installDesignWirings`, and the observed failures are in the task report.
 //
-// ## Three defects this file does not assert around (reported, not fixed, nothing changed in `src/`)
+// The three cases at the end of this file were written RED first, against the three defects just below
+// (`a host that paints its own Card style line keeps ONE line…`, `a host with no Card style line of its
+// own still reaches the switch…`, `a card style declaring one frame callback is still a selectable
+// value…`). Their observed failures are in the same report.
+//
+// ## Three defects this file used to assert around, now fixed and pinned here
 //
 // - A card style declaring only SOME of `frame.top/line/bottom` — which `CardStyleFrame` allows
-//   ("Each one is optional on its own") — is dropped by the bridge's projection
-//   (`src/bridge/bus.ts:330-336`, `readFrame` requires all three), so it never reaches the style line
-//   and can never be selected. The styles here therefore declare all three; the contract's own
-//   answer (`api.cardStyles.lines()`) is asserted in `tests/contract/card-styles.test.ts`.
-// - `extendCardStyleLine` (`src/bridge/card-style-rows.ts:488`) has no production caller, so the
-//   host's own `Card style` line is never extended and the bridge's `API card style` fallback is what
-//   the user always gets. The assertions below are written to hold on either line: the plugin's value
-//   appears once and selecting it selects its design.
-// - `installCardStyleSwitchRows()` is installed unconditionally (`src/bridge/extension.ts:303`) and
-//   registers a provider on the host's own `Cards` page under the host's own setting name
-//   (`CARD_STYLE_SWITCH_SETTING = "Card style"`, `src/bridge/card-style-rows.ts:512`), so a host that
-//   already paints that line renders TWO `Card style` lines for one choice — while the module's own
-//   doc explains why that line must not be a provider (`:686-690`). The host in these cases paints no
-//   such line, so the assertions below do not depend on the outcome.
+//   ("Each one is optional on its own") — was dropped by the bridge's projection
+//   (`src/bridge/bus.ts` `readFrame` required all three), so it never reached the style line and could
+//   never be selected. `readFrame` now reads each callback on its own terms; the last case below selects
+//   a `line`-only style through the whole entry. The contract's own answer stays
+//   `tests/contract/card-styles.test.ts`.
+// - `extendCardStyleLine` had no production caller, so the host's own `Card style` line was never
+//   extended and the bridge's `API card style` fallback was what the user always got. The capture
+//   backend's build path now extends it (reversibly: a factory that throws restores the host's array),
+//   which is why the cases below assert the value on the host's own line.
+// - `installCardStyleSwitchRows()` registered a provider on the host's own `Cards` page under the host's
+//   own setting name (`CARD_STYLE_SWITCH_SETTING = "Card style"`), so a host that already painted that
+//   line rendered two lines (or one line with every value twice) for ONE choice — while the module's own
+//   doc explains why that line must not be a provider. The rule now lives in `card-style-rows`: the
+//   switch is registered only while the last build could not locate the host's own line, and the cases
+//   below pin both halves (with the host's line, and without it).
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -770,4 +776,80 @@ test("the package claims only its own owner and its own ids, and a plugin cannot
 		assert.notEqual(provider.owner, OWNER, "the package never registers under a plugin's owner");
 	}
 	assert.deepEqual(snapshotCardStyles(), [], "the package declares no card style of its own: the line's `native` value is the host's word, not a registration");
+});
+
+// ---------------------------------------------------------------------------------------------
+// The host's own `Card style` line: extended by the session, never duplicated (D2 and D4)
+// ---------------------------------------------------------------------------------------------
+
+/** The `Card style` lines the host would draw right now, the host's own and the package's fallback. */
+const styleLines = (world: World): string[] =>
+	world.host.toggleLines().filter((line) => /^(?:API card style|Card style) /u.test(line));
+
+test("a host that paints its own Card style line keeps ONE line, with the plugin's value on it", async () => {
+	// D2 and D4 meet on this one line: the session extends the host's own `Card style` line with the
+	// registered style (D2) and withdraws the package's own `neon`/`float` switch, which would otherwise
+	// paint the same choice a second time under the host's own setting name (D4).
+	const api = shell();
+	api.cardStyles.register({ id: "plain", label: "plain", frame: fullFrame });
+
+	const world = createWorld({ hostRows: [...createFakeHost().liveRows(), hostStyleRow("neon"), hostStyleRow("float")] });
+	world.start();
+	world.host.buildMenu();
+
+	assert.deepEqual(
+		styleLines(world),
+		["Card style ○ neon ● float ○ plain"],
+		"one line, the host's own values in the host's own order, the plugin's value appended to that line",
+	);
+	assert.equal(world.valuesNamed("neon"), 1, "the host's own value is not repeated by the package's switch");
+	assert.equal(world.valuesNamed("float"), 1, "and neither is the default");
+	assert.equal(world.valuesNamed("plain"), 1, "the plugin's value appears exactly once");
+
+	// The value the user picks from that line is the plugin's own design.
+	await world.host.pressRow((row) => row.choice?.value === "plain");
+	const selection = api.cardStyles.resolve();
+	assert.equal(selection.kind, "design", "pressing the value on the host's line selects the style");
+	assert.equal(selection.kind === "design" ? selection.style.id : "", "plain");
+
+	// And pressing a host value is still the way back.
+	await world.host.pressRow((row) => row.choice?.value === "float");
+	assert.equal(api.cardStyles.resolve().kind, "native", "the host's own value puts the host's card back");
+	assert.deepEqual(styleLines(world), ["Card style ○ neon ● float ○ plain"], "still one line, one bullet");
+});
+
+test("a host with no Card style line of its own still reaches the switch, beside the fallback line", () => {
+	// The other half of the D4 rule: where the host paints no such line, the package's own switch is the
+	// only way to reach the host's `neon`/`float` choice, so it is kept — as its own line, beside the
+	// bridge's `API card style` line for the registered styles.
+	const api = shell();
+	api.cardStyles.register({ id: "plain", label: "plain", frame: fullFrame });
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	assert.deepEqual(
+		styleLines(world),
+		["Card style ○ neon ● float", "API card style ● native ○ plain"],
+		"the host's choice stays reachable, and the registered style has its own line",
+	);
+	assert.equal(world.valuesNamed("plain"), 1, "the fallback value appears once");
+});
+
+test("a card style declaring one frame callback is still a selectable value on the line", async () => {
+	// D1 end to end: a `line`-only style is a style (`CardStyleFrame` makes each callback optional on its
+	// own), so it must reach the line the user picks from — not be dropped by the host-side projection.
+	const api = shell();
+	api.cardStyles.register({ id: "plain", label: "plain", frame: { line: (ctx) => `▏ ${ctx.text}` } });
+
+	const world = createWorld({
+		hostRows: [...createFakeHost().liveRows(), hostStyleRow("neon"), hostStyleRow("float")],
+	});
+	world.start();
+	world.host.buildMenu();
+
+	assert.deepEqual(styleLines(world), ["Card style ○ neon ● float ○ plain"], "the line carries it");
+	await world.host.pressRow((row) => row.choice?.value === "plain");
+	assert.equal(api.cardStyles.resolve().kind, "design", "and pressing it selects it");
 });

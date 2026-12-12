@@ -24,6 +24,17 @@
 // separate line is what the user sees; a successful splice disposes it, so the bridge never
 // contributes two lines.
 //
+// ## The rule the package's own `Card style` switch obeys
+//
+// The host OWNS the `neon`/`float` choice, and while it paints its own `Card style` line the package
+// contributes no second line under that same setting name for the same choice: the host's line already
+// carries those values with the host's own `current()` and `action()`, so a provider adding them would
+// either repeat the values on that line or draw a second line with the same name and two bullets for
+// one choice. The switch is therefore registered only while the last build could NOT locate the host's
+// own line — the same case that makes the fallback line necessary — and it is withdrawn in the build
+// that finds it. `cardStyleSwitchRows()` remains a pure builder, so a consumer's own settings panel
+// still draws those rows without asking the host's Customize for a second line.
+//
 // ## Identity is `(owner, id)`, and the visible line stays honest about it
 //
 // `snapshotCardStyles()` answers the contract's `(order, owner, id)` order, and the contract already
@@ -56,6 +67,7 @@ import {
 	HOST_CARD_STYLE_CATEGORY,
 	HOST_CARD_STYLE_SETTING,
 	HOST_CARD_STYLE_VALUES,
+	findCardStyleLine,
 	spliceCardStyleValues,
 } from "./card-style-line.ts";
 import { refreshCardStyleSurfaces } from "./card-style-wiring.ts";
@@ -143,8 +155,14 @@ interface CardStyleRowState {
 	mode: CardStyleRowMode;
 	/** Whether the wiring asked for the fallback line at all (it does not exist before arming). */
 	wanted: boolean;
+	/** Whether the wiring asked for the package's own `neon`/`float` switch. */
+	wantedSwitch: boolean;
+	/** Whether the last build located the host's OWN `Card style` line, splicable or not. */
+	hostLine: boolean;
 	/** The live fallback registration's disposer, while it is registered. */
 	disposeFallback?: Disposer;
+	/** The live switch registration's disposer, while it is registered. */
+	disposeSwitch?: Disposer;
 }
 
 /** Process-wide, versioned slot: a second evaluated copy must see the same mode. */
@@ -164,9 +182,11 @@ function rowState(): CardStyleRowState {
 	const existing = host[ROW_STATE];
 	if (isRowState(existing)) {
 		if (typeof existing.wanted !== "boolean") existing.wanted = false;
+		if (typeof existing.wantedSwitch !== "boolean") existing.wantedSwitch = false;
+		if (typeof existing.hostLine !== "boolean") existing.hostLine = false;
 		return existing;
 	}
-	const created: CardStyleRowState = { mode: "separate", wanted: false };
+	const created: CardStyleRowState = { mode: "separate", wanted: false, wantedSwitch: false, hostLine: false };
 	host[ROW_STATE] = created;
 	return created;
 }
@@ -179,11 +199,16 @@ export function cardStyleRowMode(): CardStyleRowMode {
 /** Test-only seam; deliberately not re-exported from `./bridge`. */
 export function resetCardStyleRowStateForTests(): void {
 	const state = rowState();
-	const dispose = state.disposeFallback;
+	const disposeFallbackNow = state.disposeFallback;
+	const disposeSwitchNow = state.disposeSwitch;
 	state.disposeFallback = undefined;
+	state.disposeSwitch = undefined;
 	state.wanted = false;
+	state.wantedSwitch = false;
+	state.hostLine = false;
 	state.mode = "separate";
-	dispose?.();
+	disposeFallbackNow?.();
+	disposeSwitchNow?.();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -447,13 +472,46 @@ function disposeFallback(state: CardStyleRowState): void {
 	dispose?.();
 }
 
-/** Make the registered providers match the mode: one line, never two. */
+/** The package's own `neon`/`float` switch, as the contract draws it: one provider, one line. */
+function switchProvider(): RowProviderInput {
+	return {
+		id: CARD_STYLE_SWITCH_ROWS_PROVIDER_ID,
+		page: { host: HOST_CARD_STYLE_CATEGORY },
+		rows: () => cardStyleSwitchRows(),
+	};
+}
+
+function disposeSwitch(state: CardStyleRowState): void {
+	const dispose = state.disposeSwitch;
+	state.disposeSwitch = undefined;
+	dispose?.();
+}
+
+/**
+ * Make the registered providers match what the user sees: one line per choice, never two.
+ *
+ * Two independent decisions live here, and each line is withdrawn the moment it would repeat something
+ * the user already has:
+ *
+ * - the `API card style` fallback line exists only while the host's own line could not be extended
+ *   (`separate`);
+ * - the package's own `Card style` switch exists only while the host paints NO line of its own
+ *   (`hostLine` false). That is the rule this package never breaks: it never paints a second line under
+ *   the host's own setting name for the same choice. The host's line already carries `neon`/`float`
+ *   with the host's own `current()` and `action()`, so a provider contributing them would either repeat
+ *   the values on that line or draw a second `Card style` line beside it.
+ */
 function sync(state: CardStyleRowState): void {
 	if (state.wanted && state.mode === "separate") {
 		if (state.disposeFallback === undefined) state.disposeFallback = registerShellApiRows(fallbackProvider());
-		return;
+	} else {
+		disposeFallback(state);
 	}
-	disposeFallback(state);
+	if (state.wantedSwitch && !state.hostLine) {
+		if (state.disposeSwitch === undefined) state.disposeSwitch = registerShellApiRows(switchProvider());
+	} else {
+		disposeSwitch(state);
+	}
 }
 
 /**
@@ -486,15 +544,122 @@ export function installCardStyleRows(): Disposer {
  * line, which is reported rather than silent.
  */
 export function extendCardStyleLine(rows: HostCustomizeRow[]): CardStyleRowMode {
+	return extendCardStyleLineReversibly(rows).mode;
+}
+
+/** One extension of the host's own `Card style` line, and the undo for it. */
+export interface CardStyleLineExtension {
+	/** Which line the user sees: the host's, extended, or the bridge's own. */
+	readonly mode: CardStyleRowMode;
+	/**
+	 * Put the host's array back: the same length, the same order and the same row objects. Idempotent,
+	 * never throws, and it leaves an array the host changed in the meantime alone rather than guessing.
+	 */
+	restore(): void;
+}
+
+/**
+ * The same splice, with the rollback the capture backend needs.
+ *
+ * A splice is a write into an array this package does not own, and the capture backend runs it inside
+ * the host's own factory call: when that factory throws after the splice, the array must come back
+ * exactly as the host built it, including the host's own row objects (the host's rows are replaced by
+ * wrappers so exactly one value is current, and a rollback that left a wrapper behind would leave the
+ * host's row calling into this package for the rest of the session).
+ */
+export function extendCardStyleLineReversibly(rows: HostCustomizeRow[]): CardStyleLineExtension {
 	const state = rowState();
 	const registered = snapshotCardStyles();
 	const values = registered.map((style) => hostRow(styleRow(style, HOST_CARD_STYLE_SETTING), HOST_CARD_STYLE_SETTING));
+	const range = findCardStyleLine(rows);
+	// The host PAINTS its line as soon as the range is located, and that is recorded BEFORE the splice: a
+	// splice that fails (a frozen array) still leaves the host's own line on screen, so the package's own
+	// switch must not repeat it either.
+	state.hostLine = range !== undefined;
+	const untouched: CardStyleLineExtension = { mode: "separate", restore: () => {} };
+	const hostRows = range === undefined ? undefined : readRows(rows, range.start, range.count);
+	if (range === undefined || hostRows === undefined) {
+		state.mode = "separate";
+		sync(state);
+		return untouched;
+	}
+
 	// With no style registered nothing can ever be selected, so the host's rows need no wrapper and the
 	// array is not touched at all.
-	const range = spliceCardStyleValues(rows, values, registered.length > 0 ? wrapHostRow : undefined);
-	state.mode = range === undefined ? "separate" : "extended";
+	const before = rows.length;
+	let mode: CardStyleRowMode = "separate";
+	try {
+		const spliced = spliceCardStyleValues(rows, values, registered.length > 0 ? wrapHostRow : undefined);
+		mode = spliced === undefined ? "separate" : "extended";
+	} catch {
+		// An array that refuses the edit part-way (a non-writable index) degrades to the separate line: the
+		// caller contributes the bridge's own line and nothing is thrown into the host's menu build.
+		mode = "separate";
+	}
+	state.mode = mode;
 	sync(state);
-	return state.mode;
+	if (mode !== "extended") return untouched;
+
+	const added = rows.length - before;
+	const wrappers = readRows(rows, range.start, hostRows.length);
+	const inserted = readRows(rows, range.start + hostRows.length, Math.max(0, added));
+	if (wrappers === undefined || inserted === undefined) return untouched;
+	// Nothing was replaced and nothing was added: the undo has no work to do, so it must not claim the
+	// line is unreachable when the caller rolls nothing back.
+	const changed = added > 0 || wrappers.some((row, index) => row !== hostRows[index]);
+	if (!changed) return { mode, restore: () => {} };
+	return {
+		mode,
+		restore: () => restoreCardStyleLine(state, rows, range.start, { hostRows, wrappers, inserted }),
+	};
+}
+
+/** The rows at a range, by identity, or `undefined` when the array cannot be read that way. */
+function readRows(rows: readonly HostCustomizeRow[], start: number, count: number): HostCustomizeRow[] | undefined {
+	try {
+		return rows.slice(start, start + count);
+	} catch {
+		return undefined;
+	}
+}
+
+/** What one splice did, by identity, so the undo restores the host's array instead of a look-alike. */
+interface CardStyleSpliceRecord {
+	readonly hostRows: readonly HostCustomizeRow[];
+	readonly wrappers: readonly HostCustomizeRow[];
+	readonly inserted: readonly HostCustomizeRow[];
+}
+
+/**
+ * Put the host's own rows back and remove exactly the values the splice added.
+ *
+ * Conservative, like every rollback in this package: an index the host changed in the meantime is left
+ * alone, an array that refuses the write is left as the host made it, and nothing throws into the
+ * caller. The mode follows the array back to `separate`, so the fallback line is what the wiring
+ * registers again.
+ */
+function restoreCardStyleLine(
+	state: CardStyleRowState,
+	rows: HostCustomizeRow[],
+	start: number,
+	record: CardStyleSpliceRecord,
+): void {
+	const { hostRows, wrappers, inserted } = record;
+	try {
+		for (let index = 0; index < hostRows.length; index += 1) {
+			if (rows[start + index] === wrappers[index]) rows[start + index] = hostRows[index] as HostCustomizeRow;
+		}
+		const tail = start + hostRows.length;
+		const intact =
+			inserted.length > 0 &&
+			rows.length === tail + inserted.length &&
+			inserted.every((row, offset) => rows[tail + offset] === row);
+		if (intact) rows.splice(tail, inserted.length);
+	} catch {
+		// Frozen, sealed or moved by the host since the splice: nothing more can be taken back from it.
+	}
+	state.mode = "separate";
+	sync(state);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -697,11 +862,21 @@ export function cardStyleSwitchRows(): Row[] {
  * It needs no `tui` and no capture: the rows decide their shape when the menu is built. Registering
  * twice replaces the registration in place (the contract keys `(owner, id)`), so a second install
  * cannot double a row.
+ *
+ * The RULE this function exists to obey: the package never paints a second line under the host's own
+ * setting name for the same choice. So the registration is gated on `sync()` and withdrawn by the first
+ * build that locates the host's own `Card style` line (`installCardStyleRows` → `sync`). While the host
+ * paints no such line the switch is the only way to reach `neon`/`float`, which is why it is kept then.
  */
 export function installCardStyleSwitchRows(): Disposer {
-	return registerShellApiRows({
-		id: CARD_STYLE_SWITCH_ROWS_PROVIDER_ID,
-		page: { host: HOST_CARD_STYLE_CATEGORY },
-		rows: () => cardStyleSwitchRows(),
-	});
+	const state = rowState();
+	state.wantedSwitch = true;
+	sync(state);
+	let disposed = false;
+	return () => {
+		if (disposed) return;
+		disposed = true;
+		state.wantedSwitch = false;
+		disposeSwitch(state);
+	};
 }
