@@ -15,6 +15,7 @@ import { CONTRACT_VERSION, shellRegistry } from "./registry.ts";
 import { repaint } from "./repaint.ts";
 import { registerRows, rowIssuesOf } from "./rows.ts";
 import { registerSection, sectionIssuesOf } from "./sections.ts";
+import { createStoreSurface } from "./store.ts";
 import { registerToolDesigns } from "./tool-designs.ts";
 import { resolveCardStyleSelection, resolveMessageDesignSelection, resolveToolDesignSelection } from "./selections.ts";
 import { registerTransform } from "./transforms.ts";
@@ -82,6 +83,11 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 	const transforms: TransformsSurface = Object.freeze({
 		register: (input: TransformInput) => registerTransform(owner, input),
 	});
+	// The owner's own document, built from the owner declared once above, so a plugin cannot open a
+	// second owner's file: `createStoreSurface` takes an owner and this handle has only one. The path
+	// is resolved here, when the plugin declares itself, the way every `StoreSurface` resolves it once;
+	// no file content is cached, so a handle always reads the file on disk.
+	const store = Object.freeze(createStoreSurface(owner));
 	return Object.freeze({
 		owner,
 		contract: CONTRACT_VERSION,
@@ -92,6 +98,7 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		messageDesigns,
 		cardStyles,
 		transforms,
+		store,
 		// The frame request carries no owner: the handles of every plugin in this process ask the one
 		// host seam for one process-wide frame, so one frame paints everyone. That is the feature, not
 		// a collision: a plugin that asks second still gets its change on screen.

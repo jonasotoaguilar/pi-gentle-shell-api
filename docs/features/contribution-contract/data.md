@@ -77,7 +77,8 @@ The package ships the pure half of this file only, from the `./reader` entry:
 | `PluginOrderParse` | `{ order: string[] \| undefined, reason }` | The shape `parsePluginOrderText` returns |
 
 Both functions take text the host already read; the file read, the config-home resolution and
-the `missing` / `unreadable` cases stay in the host (S2: the package has no `node:` module). An
+the `missing` / `unreadable` cases stay in the host (this parser has no `node:` module of its own,
+and the contract entry's Node builtins come from the owner's store, not from the order file). An
 accepted file parses to `reason: "none"`; a rejected one parses to no order, the host falls
 back to insertion order, and nothing is thrown or rewritten.
 Source: `reference/b-plugin-contract-pr3248/lib/plugin-order.ts:parsePluginOrderText`.

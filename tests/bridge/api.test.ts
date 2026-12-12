@@ -36,22 +36,29 @@
 //   session_start without a UI still arms nothing` — the latter is already asserted by
 //   `./extension.test.ts` (`a session_start without UI arms nothing`), so it is not repeated.
 //
-// ## S2 parity, and the one gap this file REPORTS instead of hiding
+// ## S2 parity
 //
 // Every capability the oracle's published object carried is reachable from the handle — rows,
 // sections, pages (v2's addition), card styles with their resolution, tool designs with their
-// resolution, message designs with their resolution, transforms and repaint — EXCEPT `createStore`.
-// v2 ships the per-owner store (`src/contract/store.ts`, T6) but neither `createShellApi`'s handle nor
-// the `./contract` entry exposes it, and no other public entry does either, so a plugin cannot create
-// the store S2 names. Test 5 asserts what the handle really answers and names the defect; nothing in
-// `src/` was changed for it.
+// resolution, message designs with their resolution, transforms, repaint and the owner's store — and
+// each one is a surface on the handle rather than a flat function. `createStore(pluginId)` is the
+// one entry whose SHAPE changed, not whose capability disappeared: the oracle took the file name from
+// a `pluginId` the caller passed, and S4 moved identity into `createShellApi({ owner })`, so the store
+// is `handle.store` — the owner's own document, with no id to name somebody else's file with. Test 5
+// asserts that answer, and `tests/contract/store.test.ts` proves the guarantees behind it (one file
+// per owner, a validated owner path, an atomic read-modify-write, no cross-owner addressing).
 //
 // ## RED evidence
 //
-// This suite pins behaviour that already existed and was green, so there was no failing-first cycle to
-// claim. It is not vacuous: it was run against a copied source tree with (a) the registry adoption
-// removed from `src/contract/registry.ts` and (b) the freeze removed from the handle in
+// Most of this suite pins behaviour that already existed and was green, so there was no failing-first
+// cycle to claim. It is not vacuous: it was run against a copied source tree with (a) the registry
+// adoption removed from `src/contract/registry.ts` and (b) the freeze removed from the handle in
 // `src/contract/shell.ts`; the observed failures are recorded in the task report.
+//
+// The store cases below DID fail first: before the fix, `"store" in api` was false and the entry had
+// no `createStoreSurface`, so test 5, the exact-key-set test and the entry-export test failed with the
+// handle's and the entry's real (then store-less) key sets. Those three were rewritten, not relaxed —
+// `createStore` staying absent is still asserted, because there is no pluginId-taking factory in v2.
 
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
@@ -66,6 +73,7 @@ import {
 	buildRows,
 	cardStyleValues,
 	createShellApi,
+	createStoreSurface,
 	entriesOf,
 	messageDesignLines,
 	repaint,
@@ -82,6 +90,7 @@ import type {
 	RowPreview,
 	RowProviderInput,
 	SectionInput,
+	StoreSurface,
 	ToolDesignInput,
 	TransformInput,
 } from "../../src/contract/index.ts";
@@ -155,15 +164,16 @@ test("the handle is one frozen, versioned object with exactly the documented sur
 			"report",
 			"rows",
 			"sections",
+			"store",
 			"toolDesigns",
 			"transforms",
 		],
-		"the handle carries the declared identity, one surface per capability, repaint and report — nothing else",
+		"the handle carries the declared identity, one surface per capability, the owner's store, repaint and report — nothing else",
 	);
 	assert.equal(api.owner, OWNER, "the identity the plugin declared once");
 	assert.equal(api.contract, CONTRACT_VERSION, "and the contract it declared, checked at construction");
 	assert.ok(Object.isFrozen(api), "a plugin cannot rewrite its own identity");
-	for (const surface of [api.pages, api.rows, api.sections, api.toolDesigns, api.messageDesigns, api.cardStyles, api.transforms]) {
+	for (const surface of [api.pages, api.rows, api.sections, api.toolDesigns, api.messageDesigns, api.cardStyles, api.transforms, api.store]) {
 		assert.ok(Object.isFrozen(surface), "every surface is frozen too, so an owner cannot be swapped halfway");
 	}
 
@@ -307,10 +317,10 @@ test("the handle registers a message design through the same registry, and the d
 });
 
 // ---------------------------------------------------------------------------------------------
-// S2 parity: the oracle's list, and the one capability the handle does not carry
+// S2 parity: the oracle's list, and the one entry whose shape changed
 // ---------------------------------------------------------------------------------------------
 
-test("S2 parity: every capability the oracle's API published is on the handle except the plugin store", () => {
+test("S2 parity: every capability the oracle's API published is reachable from the handle", () => {
 	const api = shell();
 
 	// The oracle's published object, capability by capability, in its own words.
@@ -328,16 +338,20 @@ test("S2 parity: every capability the oracle's API published is on the handle ex
 		["transforms", () => typeof api.transforms.register === "function"],
 		["repaint", () => typeof api.repaint === "function"],
 		["report", () => typeof api.report === "function"],
+		["store", () => typeof api.store.get === "function" && typeof api.store.set === "function"],
 	];
 	for (const [name, reachableNow] of reachable) assert.equal(reachableNow(), true, `${name} is reachable from the handle`);
 
-	// `createStore`: the one entry of S2's own list that a plugin cannot reach. The implementation
-	// exists (`src/contract/store.ts`, one file per owner, atomic), the handle carries no surface for
-	// it, and `./contract` does not re-export it, so there is no public entry to import either. This
-	// asserts the CURRENT answer so a fix is a deliberate change; it is a defect against S2, reported
-	// to the parent rather than hidden behind a deep import in this suite.
-	assert.equal("store" in api, false, "v2's handle carries no store surface (defect against S2: createStore)");
-	assert.equal("createStore" in contractEntry, false, "./contract does not re-export the store either (same defect)");
+	// `createStore` is the one entry of S2's own list whose shape changed, and the change is S4's:
+	// the oracle took the file name from a `pluginId` the caller passed, so two plugins that picked
+	// one id shared a file. v2 declares the owner once, so the store is the handle's own surface —
+	// there is no factory left that could open another owner's document.
+	assert.equal(api.store.owner, OWNER, "the store is the owner's own document, not one the caller names");
+	assert.equal(
+		"createStore" in contractEntry,
+		false,
+		"the entry publishes no pluginId-taking factory: the owner comes from the handle",
+	);
 
 	// The repaint entry itself is honest about a host that is not running.
 	assert.deepEqual(api.repaint(), { repainted: false, reason: "no-handler" });
@@ -361,6 +375,7 @@ test("the contract entry publishes exactly the plugin-facing surface and no test
 		"checkOwner",
 		"claimName",
 		"createShellApi",
+		"createStoreSurface",
 		"definePage",
 		"disambiguate",
 		"displayName",
@@ -438,6 +453,15 @@ test("the documented values and types are reachable from the contract entry", ()
 		meta: () => "1 playing",
 	};
 	const report: OwnerReport = shell().report();
+
+	// The store is a surface a consumer can name from the entry: the type (`StoreSurface`) and the
+	// factory (`createStoreSurface`) are exported beside the handle, so nothing has to deep-import
+	// `src/contract/store.ts` — a plugin that renders rows under the `configHome` a context hands it
+	// can build the same surface for that home. Neither call touches the disk: the factory resolves
+	// the path and the surface reads on `get`.
+	const surface: StoreSurface = shell().store;
+	assert.equal(typeof surface.get, "function");
+	assert.equal(createStoreSurface(OWNER).owner, OWNER, "the exported factory builds the same surface for one owner");
 
 	assert.equal(page.categoryPlacement, "end");
 	assert.equal(provider.rows(CONTEXT)[0]?.label, "Banner source");

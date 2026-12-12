@@ -13,7 +13,7 @@ sources:
   - src/reader.ts
   - src/forward.ts
   - src/order.ts
-verified: 4f2e56f
+verified: 255927f
 status: draft
 ---
 
@@ -28,7 +28,7 @@ is how a consumer wires it.
 | Import | Side | Contents |
 | --- | --- | --- |
 | `pi-gentle-shell-api` | Plugin (a leaf) | The v1 write side: `CONTRACT_VERSION`, `CONTRIBUTIONS`, `contribute()` and the types. |
-| `pi-gentle-shell-api/contract` | Plugin (a leaf) | The v2 write side: `createShellApi({ owner, contract })`, the surfaces (`pages`, `rows`, `sections`, `cardStyles`, `transforms`, `toolDesigns`, `messageDesigns`), `repaint`, `report`, the resolvers a host echoes (`buildRows`, `renderSections`, `resolvePages`, `cardStyleValues`, `cardStylePreview`, `applyTransforms`, `toolDesignLines`, `messageDesignLines`), the selection seam (`setSelectionStore`, `selectionProblems`) and the `ShellHost` types. |
+| `pi-gentle-shell-api/contract` | Plugin | The v2 write side: `createShellApi({ owner, contract })`, the surfaces (`pages`, `rows`, `sections`, `cardStyles`, `transforms`, `toolDesigns`, `messageDesigns`), the owner's own `store` (one file per owner, described below), `repaint`, `report`, the resolvers a host echoes (`buildRows`, `renderSections`, `resolvePages`, `cardStyleValues`, `cardStylePreview`, `applyTransforms`, `toolDesignLines`, `messageDesignLines`), the selection seam (`setSelectionStore`, `selectionProblems`) and the `ShellHost` types. It reaches no Pi API and no host internal; its `node:` modules (`node:fs`, `node:os`, `node:path`) come from the per-owner store, for the owner's own file. |
 | `pi-gentle-shell-api/adopt` | Host | `adopt(host)`, `getShellHost()`, `SHELL_HOST` and the seam types: what a host implements and what it is told when it cannot take a payload. |
 | `pi-gentle-shell-api/bridge` | Host | The code that attaches the contract to Gentle Shell: `shellApiExtension` (the session entry), `armShellApi`, capture, the rail backend and its rendering, card styles, tool and message designs, the INTEGRATIONS line, presence, notices, the repaint host half, config resolution, section visibility, row names, the bus adapter and settings rows. |
 | `pi-gentle-shell-api/reader` | Host | The v1 read side: `contributionSlot`, `readContributions`, `readContributionReport`, `setContributionReporter`, `guard`, `PLUGINS_SCHEMA`, `parsePluginOrderText`, `parsePluginOrderFile` and the types. |
@@ -51,8 +51,9 @@ state:
 
 ## Where the v2 state lives
 
-The `./contract` entry reads nothing; the store is `src/contract/store.ts`, imported by `./bridge`
-and not exported from `./contract`.
+The `./contract` entry reads nothing on import; the store is `src/contract/store.ts`, reached by a plugin through
+`shell.store` (its own owner's file) and exported from `./contract` as `createStoreSurface` plus the types.
+`./bridge` imports the same module for its own state.
 
 | Item | Value |
 | --- | --- |

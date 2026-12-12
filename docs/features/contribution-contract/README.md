@@ -6,7 +6,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/**
-verified: 4f2e56f
+verified: 255927f
 status: draft
 ---
 
@@ -94,7 +94,7 @@ to a v2 seam.
 
 | Concern | v1 (this page) | v2 (`./contract`) |
 | --- | --- | --- |
-| Write side | `contribute(contribution)`; the id is a bare string the plugin prefixes by hand | `createShellApi({ owner, contract })`, then `pages`, `rows`, `sections`, `cardStyles`, `transforms`, `toolDesigns`, `messageDesigns`, `repaint()` and `report()`; every key is `(owner, id)` |
+| Write side | `contribute(contribution)`; the id is a bare string the plugin prefixes by hand | `createShellApi({ owner, contract })`, then `pages`, `rows`, `sections`, `cardStyles`, `transforms`, `toolDesigns`, `messageDesigns`, the owner's own `store` (its own preferences file, not a registration), `repaint()` and `report()`; every key is `(owner, id)` |
 | Meeting point | `Symbol.for("gentle-pi.contributions/v1")`, a `Map<string, Contribution>` | `Symbol.for("gentle-pi.shell-api/v2")`: entries per surface, a claim count per named surface, one mutation log per owner |
 | Read side | `readContributions()` answers validated entries and a report | each surface answers the projection a host paints (`buildRows`, `renderSections`, `resolvePages`, `cardStyleValues`, `applyTransforms`, `toolDesignLines`, `messageDesignLines`) |
 | User choices | none | one selection store, `Symbol.for("gentle-pi.shell-api/v2/selections")`: the host installs one reader and every owner's switch reads it |
