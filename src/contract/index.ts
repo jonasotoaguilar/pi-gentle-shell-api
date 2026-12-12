@@ -1,0 +1,12 @@
+// The v2 contract entry: the shell api a plugin inlines and declares itself with.
+//
+// Leaf on purpose: no filesystem, no Pi API, no host internals, so a plugin
+// bundle carries only what it calls. The registry lives on the versioned
+// `Symbol.for` slot (`SHELL_API`), never on module scope, because a bundle may
+// evaluate this source twice.
+
+export { CONTRACT_VERSION, SHELL_API, entriesOf, setEntry } from "./registry.ts";
+export { checkOwner, assertOwner } from "./owner.ts";
+export { claimName, disambiguate, displayName, nameConflictsOf, registerNamed, release, resolveNames } from "./names.ts";
+export { createShellApi, reportOf } from "./shell.ts";
+export type * from "./types.ts";

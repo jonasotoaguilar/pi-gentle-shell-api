@@ -231,7 +231,7 @@ test("the packed tarball ships dist, package.json, README and LICENSE only, with
 	const dist = paths.filter((path) => path.startsWith("dist/"));
 	assert.ok(dist.length > 0, "the tarball must carry the built dist/");
 	for (const path of dist) {
-		assert.match(path, /^dist\/[a-z-]+\.(?:js|d\.ts)$/, `unexpected file in dist/: ${path}`);
+		assert.match(path, /^dist(?:\/[a-z-]+)*\/[a-z0-9-]+\.(?:js|d\.ts)$/, `unexpected file in dist/: ${path}`);
 	}
 	for (const prefix of FORBIDDEN_PREFIXES) {
 		assert.ok(!paths.some((path) => path.startsWith(prefix)), `the tarball must not ship ${prefix}`);
