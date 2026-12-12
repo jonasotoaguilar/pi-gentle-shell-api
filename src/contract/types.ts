@@ -488,6 +488,44 @@ export type RepaintResult =
 	| { readonly repainted: false; readonly reason: RepaintUnavailableReason };
 
 // ---------------------------------------------------------------------------------------------
+// The selection store: the user's choice on one switch
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The switch spaces a selection belongs to. `card-style` is accepted here on purpose: the card-style
+ * surface is a later task, and a host that already stores those choices keeps one reader shape.
+ */
+export type SelectionKind = "tool" | "message" | "card-style";
+
+/**
+ * The one function a host installs to answer what ONE switch is set to. The answer is a design id,
+ * or `undefined` for "nobody selected anything", and the reserved labels `native` / `default` mean
+ * "the host's own output". A selection is USER state: one person picks one value on one line, and
+ * every owner's plugin reads that same answer, so it cannot live in a per-owner store.
+ */
+export type SelectionReader = (kind: SelectionKind, key: string) => string | undefined;
+
+/**
+ * Why a read of the selection store produced no selection. `no-reader` is a host that installed no
+ * seam, `reader-threw` a store that failed, and `invalid-answer` a value that is not a usable id.
+ */
+export type SelectionProblemKind = "no-reader" | "reader-threw" | "invalid-answer";
+
+/**
+ * One failed read of the selection store: which switch space was asked, which switch key, and why the
+ * answer was not a selection. It is reported from the library rather than from an owner's report
+ * because the store belongs to the user: a switch is read for every owner, so charging one owner's
+ * report for it would name the wrong plugin.
+ */
+export interface SelectionProblem {
+	readonly selection: SelectionKind;
+	/** The switch that was read: a tool name or a registered line id, or a custom type / line id. */
+	readonly key: string;
+	readonly kind: SelectionProblemKind;
+	readonly detail: string;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Tool designs: the values of one card line
 // ---------------------------------------------------------------------------------------------
 
@@ -526,13 +564,13 @@ export interface ToolDesignContext {
 
 /**
  * The tool-design switch another design follows instead of having a value of its own. It names a
- * tool-design line and the design id on it: while that design is live, the following design is the
- * one in force.
+ * tool-design line and the design id on it: while that design is live AND selected on that line, the
+ * following design is the one in force. A live target nobody selected turns nothing on.
  */
 export interface MessageDesignFollow {
 	/** The tool-design line whose switch decides this design. */
 	readonly line: string;
-	/** The tool design id that must be live for this design to be active. */
+	/** The tool design id that must be live and selected on that line for this design to be active. */
 	readonly id: string;
 }
 
@@ -577,16 +615,16 @@ export interface ToolDesignInput {
 }
 
 /**
- * What one tool call's card is drawn by right now. `native` means the host's own card;
- * `design` is the live design that claims the call; `missing` and `not-covered` describe a stored
- * selection that names no live design, or a design that does not cover the call — this contract
- * holds no design selection of its own, so `resolve` does not answer them yet.
+ * What one tool call's card is drawn by right now. `native` means the host's own card; `design` is
+ * the live design the user selected on the line; `missing` is a selection whose design the plugin
+ * withdrew, and `not-covered` a call no live design claims — or one the selected value never claimed.
+ * Every answer is a value, so a caller can act on it without matching a message.
  */
 export type ToolDesignSelection =
 	| { readonly kind: "native" }
 	| { readonly kind: "design"; readonly design: ToolDesignInput }
 	| { readonly kind: "missing"; readonly id: string }
-	| { readonly kind: "not-covered"; readonly id: string };
+	| { readonly kind: "not-covered" };
 
 /** One value on a card line, as a host paints it on the switch. */
 export interface ToolDesignValue {
@@ -611,7 +649,10 @@ export interface ToolDesignLine {
 export interface ToolDesignsSurface {
 	/** Register one design or a batch of them; a batch is all-or-nothing. */
 	register(input: ToolDesignInput | readonly ToolDesignInput[]): Disposer;
-	/** What draws this tool's card for this call. Never throws: a throwing scope counts as no match. */
+	/**
+	 * What draws this tool's card for this call, read from the user's selection on the claiming lines.
+	 * Never throws: a throwing scope counts as no match.
+	 */
 	resolve(tool: string, args?: unknown): ToolDesignSelection;
 }
 
@@ -676,14 +717,14 @@ export interface MessageDesignInput {
 
 /**
  * What paints one custom type right now. `native` means the host's own output; `design` is the live
- * design in force; `missing` and `not-covered` describe a stored selection this contract does not
- * hold, so `resolve` does not answer them yet.
+ * design the user selected on the type's line; `missing` is a selection whose design the plugin
+ * withdrew, and `not-covered` a type no live design claims — or one the selected value never claimed.
  */
 export type MessageDesignSelection =
 	| { readonly kind: "native" }
 	| { readonly kind: "design"; readonly design: MessageDesignInput }
 	| { readonly kind: "missing"; readonly id: string }
-	| { readonly kind: "not-covered"; readonly id: string };
+	| { readonly kind: "not-covered" };
 
 /** One value on a message line, as a host paints it on the switch. */
 export interface MessageDesignValue {
@@ -709,7 +750,10 @@ export interface MessageDesignFollowAnswer {
 	readonly line: string;
 	/** Whether a live, selectable tool design answers that line and id at all. */
 	readonly found: boolean;
-	/** Whether the followed design is the one in force, which is what activates a following design. */
+	/**
+	 * Whether the followed design is the value the user selected on that line, which is what activates
+	 * a following design. A live target nobody selected is `found` and not `active`.
+	 */
 	readonly active: boolean;
 }
 
@@ -717,6 +761,6 @@ export interface MessageDesignFollowAnswer {
 export interface MessageDesignsSurface {
 	/** Register one design or a batch of them; a batch is all-or-nothing. */
 	register(input: MessageDesignInput | readonly MessageDesignInput[]): Disposer;
-	/** What paints this custom type right now. Never throws. */
+	/** What paints this custom type right now, read from the user's selection on its line. Never throws. */
 	resolve(customType: string): MessageDesignSelection;
 }

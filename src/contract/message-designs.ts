@@ -9,7 +9,7 @@
 // The `label` is literally the text on the switch, so it must be unique on its line across owners,
 // and `native` / `default` are refused because they already mean the host's own output. A design that
 // FOLLOWS a tool design contributes no value of its own: it takes no label and no type claim, and it
-// is in force while the tool design it names is live.
+// is in force while the tool design it names is live AND is the value the user selected on that line.
 //
 // A batch is all-or-nothing: everything is planned against a copy of the live state and installed
 // only when every member passed, so a refusal leaves the previous state exactly as it was.
@@ -107,37 +107,76 @@ export function registerMessageDesigns(
 }
 
 /**
- * What paints one custom type right now. Never throws.
- *
- * A following design is answered first: while the tool design it names is live, it is the design in
- * force for its types, and no other value can override it. Otherwise the line that owns the type
- * answers with its first value in `(order, owner, id)` order, so one switch means one design and a
- * reload cannot change which one.
+ * How this module asks what a line is set to: the space the line lives in, plus its key. A follow is
+ * decided by a CARD line, so one lookup has to reach both stores — a message design never reads the
+ * card store behind the user's back and never reads the message store for a card switch.
  */
-export function resolveMessageDesign(customType: string): MessageDesignSelection {
+export type MessageSelectionLookup = (selection: "tool" | "message", line: string) => string | undefined;
+
+/**
+ * What paints one custom type right now, given the value the user selected on its line. Never throws.
+ *
+ * A type no live design covers is `not-covered`, and the store is never asked: there is no switch for
+ * the user to have set. A design that FOLLOWS a card switch is answered next, decided by that switch
+ * and by nothing else — no stored value on the message side may veto it, and none is needed to turn it
+ * on. A following design nobody switched on paints nothing, so the type then falls back to the line's
+ * own values; if it has none, the answer is `native`.
+ *
+ * The line that owns the type answers with the value the user picked on it: `missing` when that value
+ * names a design the line no longer holds, and `not-covered` when the value the user picked is live
+ * on the line but never claimed THIS type, so a grouped line cannot quietly paint a message it never
+ * claimed.
+ */
+export function selectMessageDesign(customType: string, read: MessageSelectionLookup): MessageDesignSelection {
 	if (typeof customType !== "string") return Object.freeze({ kind: "native" });
-	const designs = sortedDesigns(liveMessageDesigns()).filter((design) => design.types.includes(customType));
-	// The follow is answered live, from the tool-design registry, so a target that registers or goes away
-	// later flips this design without a re-registration.
-	const active = designs.find(
-		(design) => design.follow !== undefined && resolveMessageDesignFollow(design.follow).active,
+	const live = sortedDesigns(liveMessageDesigns());
+	const claimed = live.filter((design) => design.types.includes(customType));
+	if (claimed.length === 0) return Object.freeze({ kind: "not-covered" });
+
+	// The follow is answered live, from the card-design registry, so a target that registers, is
+	// selected or goes away later flips this design without a re-registration.
+	const activeFollow = claimed.find(
+		(design) =>
+			design.follow !== undefined &&
+			selectMessageDesignFollow(design.follow, (line) => read("tool", line)).active,
 	);
-	const claim = designs.find((design) => design.follow === undefined);
-	const chosen = active ?? claim;
-	if (chosen === undefined) return Object.freeze({ kind: "native" });
+	if (activeFollow !== undefined) return Object.freeze({ kind: "design", design: activeFollow.design });
+
+	// A following design contributes no value, so the switch that decides this type is the one line
+	// with designs of its own.
+	const line = claimed.find((design) => design.follow === undefined);
+	if (line === undefined) return Object.freeze({ kind: "native" });
+	const stored = read("message", line.line);
+	if (stored === undefined) return Object.freeze({ kind: "native" });
+	const chosen = live.find(
+		(design) =>
+			design.follow === undefined &&
+			design.scope === line.scope &&
+			design.line === line.line &&
+			design.id === stored,
+	);
+	if (chosen === undefined) return Object.freeze({ kind: "missing", id: stored });
+	if (!chosen.types.includes(customType)) return Object.freeze({ kind: "not-covered" });
 	return Object.freeze({ kind: "design", design: chosen.design });
 }
 
 /**
- * What one follow answers right now: whether a live, selectable design answers that line and id, and
- * whether it is the design in force. Nothing in this contract can turn a live design off, so `active`
- * is `found`; a follow whose target has not registered — or was disposed — paints nothing.
+ * What one follow answers right now: whether a live, selectable tool design answers that line and id
+ * at all, and whether it is the value the user actually selected there. `active` is what turns a
+ * following message design on, so a live target nobody selected reads as `found` and not `active`.
  */
-export function resolveMessageDesignFollow(follow: MessageDesignFollow): MessageDesignFollowAnswer {
-	const line = readField(follow, "line");
-	const id = readField(follow, "id");
-	const found = isText(line) && isText(id) && hasToolDesign(line, id);
-	return Object.freeze({ line: isText(line) ? line : "", found, active: found });
+export function selectMessageDesignFollow(
+	follow: MessageDesignFollow,
+	readSelection: (line: string) => string | undefined,
+): MessageDesignFollowAnswer {
+	const lineValue = readField(follow, "line");
+	const idValue = readField(follow, "id");
+	const line = isText(lineValue) ? lineValue : "";
+	const id = isText(idValue) ? idValue : "";
+	const found = line !== "" && id !== "" && hasToolDesign(line, id);
+	// A follow with no live target paints nothing, so the store is not asked on its behalf.
+	const selected = found ? readSelection(line) : undefined;
+	return Object.freeze({ line, found, active: found && selected === id });
 }
 
 /** Every message line with its switch values, in `(order, owner, id)` order and never in load order. */

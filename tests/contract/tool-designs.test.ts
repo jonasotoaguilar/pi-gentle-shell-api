@@ -10,20 +10,26 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import {
 	CONTRACT_VERSION,
+	SELECTION_STORE,
 	SHELL_API,
 	createShellApi,
 	messageDesignLines,
 	registerToolDesigns,
 	reportOf,
-	resolveToolDesign,
+	resolveToolDesignSelection,
+	setSelectionStore,
 	toolDesignLines,
 } from "../../src/contract/index.ts";
-import type { ToolDesignCall, ToolDesignInput } from "../../src/contract/index.ts";
+import type { SelectionKind, ToolDesignCall, ToolDesignInput } from "../../src/contract/index.ts";
 
 type SymbolHolder = { [key: symbol]: unknown };
 
 function reset(): void {
-	delete (globalThis as unknown as SymbolHolder)[SHELL_API];
+	const holder = globalThis as unknown as SymbolHolder;
+	delete holder[SHELL_API];
+	// The selection store is the USER's state on its own slot, so it outlives the registry: a reader
+	// one case installed must not answer for the next one.
+	delete holder[SELECTION_STORE];
 }
 
 beforeEach(() => {
@@ -250,10 +256,16 @@ test("a scope that throws counts as no match, is reported, and resolve never thr
 			},
 		}),
 	);
+	// The user's value on the tool's own line is what answers once the scoped claim has declined.
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "bash" ? "acme.heading" : undefined));
 
-	assert.deepEqual(resolveToolDesign("bash", { command: "ls" }), { kind: "design", design: base }, "the throwing claim did not answer");
+	assert.deepEqual(
+		resolveToolDesignSelection("bash", { command: "ls" }),
+		{ kind: "design", design: base },
+		"the throwing claim did not answer",
+	);
 	// The same failure is one fact, not one fact per pass.
-	assert.deepEqual(resolveToolDesign("bash", { command: "ls" }), { kind: "design", design: base });
+	assert.deepEqual(resolveToolDesignSelection("bash", { command: "ls" }), { kind: "design", design: base });
 	const reported = reportOf("acme").refused.filter((entry) => entry.code === "invalid-scope");
 	assert.equal(reported.length, 1, "the throw is reported once");
 	assert.match(reported[0]?.detail ?? "", /threw/);
@@ -267,7 +279,7 @@ test("a scope that answers something other than a boolean counts as no match and
 		}),
 	);
 
-	assert.deepEqual(resolveToolDesign("bash", { command: "ls" }), { kind: "native" }, "a paint cannot await an answer");
+	assert.deepEqual(resolveToolDesignSelection("bash", { command: "ls" }), { kind: "native" }, "a paint cannot await an answer");
 	assert.match(reportOf("acme").refused[0]?.detail ?? "", /boolean/);
 });
 
@@ -397,33 +409,51 @@ test("a second module evaluation writes and reads the one state on the symbol sl
 // Resolution: what the card is drawing right now
 // ---------------------------------------------------------------------------------------------
 
-test("resolve answers the design that claims the call, scoped claims before the unscoped one", () => {
+test("resolve answers the design of the line the user selected, scoped line before the unscoped one", () => {
 	const shell = shellFor("acme");
 	const base = ungrouped("acme.heading", "bash", "heading");
 	const scoped = grouped("acme.skills", "cards", ["bash"], "skills", { scope: skillsScope });
 	shell.toolDesigns.register([base, scoped]);
+	// One value picked on each line: the switches of this shell, and nothing else.
+	setSelectionStore((_kind: SelectionKind, line: string) =>
+		line === "cards" ? "acme.skills" : line === "bash" ? "acme.heading" : undefined,
+	);
 
-	assert.deepEqual(resolveToolDesign("bash", { path: "skills/one/SKILL.md" }), { kind: "design", design: scoped });
-	assert.deepEqual(resolveToolDesign("bash", { path: "src/index.ts" }), { kind: "design", design: base });
-	assert.deepEqual(resolveToolDesign("grep", { path: "/" }), { kind: "native" }, "an unclaimed tool keeps the host's card");
+	assert.deepEqual(resolveToolDesignSelection("bash", { path: "skills/one/SKILL.md" }), { kind: "design", design: scoped });
+	assert.deepEqual(resolveToolDesignSelection("bash", { path: "src/index.ts" }), { kind: "design", design: base });
+	assert.deepEqual(
+		resolveToolDesignSelection("grep", { path: "/" }),
+		{ kind: "not-covered" },
+		"no live design claims grep, so there is no switch and the host's own card draws",
+	);
 });
 
 test("resolve without arguments answers from the unscoped claim only, because no scope can match an unknown call", () => {
 	shellFor("acme").toolDesigns.register(grouped("acme.skills", "cards", ["bash"], "skills", { scope: skillsScope }));
-	assert.deepEqual(resolveToolDesign("bash"), { kind: "native" }, "a scoped claim declines a call nobody described");
+	assert.deepEqual(resolveToolDesignSelection("bash"), { kind: "native" }, "a scoped claim declines a call nobody described");
 });
 
-test("resolve answers the design in force, ordered by (order, owner, id) and never load order", () => {
-	const later = grouped("acme.later", "cards", ["bash"], "later", { scope: skillsScope, order: 2 });
-	const earlier = grouped("acme.earlier", "cards", ["bash"], "earlier", { scope: skillsScope, order: 1 });
+test("resolve answers the candidate line in the contract's own order, never the load order", () => {
+	const later = grouped("acme.later", "later", ["bash"], "later", { scope: skillsScope, order: 2 });
+	const earlier = grouped("acme.earlier", "earlier", ["bash"], "earlier", { scope: skillsScope, order: 1 });
 	shellFor("acme").toolDesigns.register([later, earlier]);
+	// Both switches hold a value and both claim the call, so the order the contract sorts the lines by
+	// decides, never the order the batch was registered in.
+	setSelectionStore((_kind: SelectionKind, line: string) =>
+		line === "later" ? "acme.later" : line === "earlier" ? "acme.earlier" : undefined,
+	);
 
-	assert.deepEqual(resolveToolDesign("bash", { path: "skills/x" }), { kind: "design", design: earlier });
+	assert.deepEqual(resolveToolDesignSelection("bash", { path: "skills/x" }), { kind: "design", design: earlier });
 });
 
 test("resolve never throws for a tool nobody claimed, an empty tool name or a hostile argument", () => {
-	assert.deepEqual(resolveToolDesign(""), { kind: "native" });
-	assert.deepEqual(resolveToolDesign("bash", { toString: () => { throw new Error("hostile"); } }), { kind: "native" });
+	assert.deepEqual(resolveToolDesignSelection(""), { kind: "not-covered" }, "no live design claims an empty tool name");
+	// A live scoped claim reads the host's arguments, so the hostile object really does reach a scope.
+	shellFor("acme").toolDesigns.register(grouped("acme.skills", "cards", ["bash"], "skills", { scope: skillsScope }));
+	assert.deepEqual(
+		resolveToolDesignSelection("bash", { toString: () => { throw new Error("hostile"); } }),
+		{ kind: "native" },
+	);
 });
 
 test("values are ordered by (order, owner, id), so a reload cannot move a switch", () => {

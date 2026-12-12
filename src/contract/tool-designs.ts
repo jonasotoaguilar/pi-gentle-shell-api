@@ -128,19 +128,34 @@ export function registerToolDesigns(owner: string, input: ToolDesignInput | read
 }
 
 /**
- * What draws one tool's card for one call right now. Never throws: a scope that throws, or that
- * answers something other than a boolean, counts as no match and is reported in the owner's
- * diagnostics.
+ * What draws one tool's card for one call right now, given the value the user selected on each line.
  *
- * The candidates are the scoped claims whose scope matches the call, then the tool's one unscoped
- * claim. Without `args` the call is unknown, so no scoped claim applies and only the unscoped claim
- * can answer.
+ * A line is a candidate because it CLAIMS the call: a scoped claim whose scope matches `args` first,
+ * then the tool's one unscoped claim. The store is not asked when no line claims the call at all
+ * (`not-covered`): a switch that does not exist cannot hold a selection the user made, and asking
+ * would report a store failure for a line the user never saw. The first candidate whose selection is
+ * a live design covering this tool answers; a candidate that holds no selection, the host's own
+ * label, a withdrawn design or a design of another call declines, and the next candidate answers.
+ *
+ * Without `args` the call is unknown, so no scoped claim is a candidate and only the unscoped claim
+ * of the tool can answer.
+ *
+ * Never throws: a scope that throws or answers something other than a boolean counts as no match and
+ * is reported in the owner's diagnostics.
  */
-export function resolveToolDesign(tool: string, args?: unknown): ToolDesignSelection {
+export function selectToolDesign(
+	tool: string,
+	args: unknown,
+	readSelection: (line: string) => string | undefined,
+): ToolDesignSelection {
+	const live = sortedDesigns(liveToolDesigns());
+	const claims = live.filter((design) => design.follow === undefined && design.tools.includes(tool));
+	// A tool no live design claims has no switch at all: the store is not asked, because there is no
+	// selection a user could have made on a line that does not exist.
+	if (claims.length === 0) return Object.freeze({ kind: "not-covered" });
 	const scoped: StoredToolDesign[] = [];
 	let unscoped: StoredToolDesign | undefined;
-	for (const design of sortedDesigns(liveToolDesigns())) {
-		if (design.follow !== undefined || !design.tools.includes(tool)) continue;
+	for (const design of claims) {
 		const scope = scopeOf(design, tool);
 		if (scope === undefined) {
 			unscoped ??= design;
@@ -150,9 +165,49 @@ export function resolveToolDesign(tool: string, args?: unknown): ToolDesignSelec
 		if (!scopeMatches(design, scope, tool, args)) continue;
 		scoped.push(design);
 	}
-	const candidate = scoped[0] ?? unscoped;
-	if (candidate === undefined) return Object.freeze({ kind: "native" });
-	return Object.freeze({ kind: "design", design: candidate.design });
+	const candidates = unscoped === undefined ? scoped : [...scoped, unscoped];
+	// Live claims exist and every one declined this call (an unmatched scope, or no arguments to let a
+	// scoped claim speak): the host's own card, never a stored value of a line that just declined.
+	if (candidates.length === 0) return Object.freeze({ kind: "native" });
+
+	let answer: ToolDesignSelection = Object.freeze({ kind: "native" });
+	// Several designs of one line are several values of ONE switch, so the store is asked once per
+	// line and the same answer serves all of them.
+	const asked = new Set<string>();
+	for (const candidate of candidates) {
+		const key = JSON.stringify([candidate.scope, candidate.line]);
+		if (asked.has(key)) continue;
+		asked.add(key);
+		answer = selectedDesignOfLine(live, candidate, tool, readSelection(candidate.line));
+		if (answer.kind === "design") return answer;
+	}
+	return answer;
+}
+
+/**
+ * What the id the user selected on one line means for one call: the live design it names, `missing`
+ * when that design left the line, or `not-covered` when the selected design never claimed this call.
+ * A line with no selection answers `native`, which declines: the next claiming line may decide.
+ */
+function selectedDesignOfLine(
+	live: readonly StoredToolDesign[],
+	line: StoredToolDesign,
+	tool: string,
+	stored: string | undefined,
+): ToolDesignSelection {
+	if (stored === undefined) return Object.freeze({ kind: "native" });
+	// Every value of the line is looked for, not only the ones claiming this tool: a selection that is
+	// live but paints another tool is `not-covered`, which is a different problem from `missing`.
+	const chosen = live.find(
+		(design) =>
+			design.follow === undefined &&
+			design.scope === line.scope &&
+			design.line === line.line &&
+			design.id === stored,
+	);
+	if (chosen === undefined) return Object.freeze({ kind: "missing", id: stored });
+	if (!chosen.tools.includes(tool)) return Object.freeze({ kind: "not-covered" });
+	return Object.freeze({ kind: "design", design: chosen.design });
 }
 
 /** Every card line with its switch values, in `(order, owner, id)` order and never in load order. */
@@ -185,9 +240,10 @@ export function toolDesignLines(): readonly ToolDesignLine[] {
 }
 
 /**
- * Whether a live tool design answers on this line and id at all. It is what a message design's
- * `follows` reads: a following design is in force while the design it names is live, and a design
- * that follows something cannot turn another follow on.
+ * Whether a live tool design answers on this line and id at all. It is the first half of what a
+ * message design's `follows` reads (the second half is the user's selection, read by the caller): a
+ * following design is in force while the design it names is live and selected, and a design that
+ * follows something contributes no value, so it can never turn another follow on.
  */
 export function hasToolDesign(line: string, id: string): boolean {
 	return liveToolDesigns().some((design) => design.follow === undefined && design.line === line && design.id === id);

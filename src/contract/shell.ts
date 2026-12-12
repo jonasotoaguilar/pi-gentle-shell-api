@@ -6,7 +6,7 @@
 // so a plugin built against a newer contract fails at once instead of halfway
 // through a render.
 
-import { messageDesignLines, registerMessageDesigns, resolveMessageDesign } from "./message-designs.ts";
+import { messageDesignLines, registerMessageDesigns } from "./message-designs.ts";
 import { nameConflictsOf } from "./names.ts";
 import { assertOwner } from "./owner.ts";
 import { definePage, pageIssuesOf } from "./pages.ts";
@@ -14,7 +14,8 @@ import { CONTRACT_VERSION, shellRegistry } from "./registry.ts";
 import { repaint } from "./repaint.ts";
 import { registerRows, rowIssuesOf } from "./rows.ts";
 import { registerSection, sectionIssuesOf } from "./sections.ts";
-import { registerToolDesigns, resolveToolDesign } from "./tool-designs.ts";
+import { registerToolDesigns } from "./tool-designs.ts";
+import { resolveMessageDesignSelection, resolveToolDesignSelection } from "./selections.ts";
 import type {
 	MessageDesignInput,
 	MessageDesignsSurface,
@@ -53,13 +54,15 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 	const sections: SectionsSurface = Object.freeze({ register: (section: SectionInput) => registerSection(owner, section) });
 	// A design line is a join point, so both design surfaces carry the owner for the KEY and resolve
 	// across owners: the switch a host paints is the union of every owner's values, never one owner's.
+	// Resolution reads the user's selection through the one seam in `./selections.ts`, so every owner's
+	// handle answers the same value for the same line.
 	const toolDesigns: ToolDesignsSurface = Object.freeze({
 		register: (input: ToolDesignInput | readonly ToolDesignInput[]) => registerToolDesigns(owner, input),
-		resolve: (tool: string, args?: unknown) => resolveToolDesign(tool, args),
+		resolve: (tool: string, args?: unknown) => resolveToolDesignSelection(tool, args),
 	});
 	const messageDesigns: MessageDesignsSurface = Object.freeze({
 		register: (input: MessageDesignInput | readonly MessageDesignInput[]) => registerMessageDesigns(owner, input),
-		resolve: (customType: string) => resolveMessageDesign(customType),
+		resolve: (customType: string) => resolveMessageDesignSelection(customType),
 	});
 	return Object.freeze({
 		owner,

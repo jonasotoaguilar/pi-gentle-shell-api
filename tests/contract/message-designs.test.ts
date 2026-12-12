@@ -9,21 +9,27 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import {
 	CONTRACT_VERSION,
+	SELECTION_STORE,
 	SHELL_API,
 	createShellApi,
 	messageDesignLines,
 	registerMessageDesigns,
 	registerToolDesigns,
 	reportOf,
-	resolveMessageDesign,
 	resolveMessageDesignFollow,
+	resolveMessageDesignSelection,
+	setSelectionStore,
 } from "../../src/contract/index.ts";
-import type { MessageDesignFollow, MessageDesignInput } from "../../src/contract/index.ts";
+import type { MessageDesignFollow, MessageDesignInput, SelectionKind } from "../../src/contract/index.ts";
 
 type SymbolHolder = { [key: symbol]: unknown };
 
 function reset(): void {
-	delete (globalThis as unknown as SymbolHolder)[SHELL_API];
+	const holder = globalThis as unknown as SymbolHolder;
+	delete holder[SHELL_API];
+	// The selection store is the USER's state on its own slot, so it outlives the registry: a reader
+	// one case installed must not answer for the next one.
+	delete holder[SELECTION_STORE];
 }
 
 beforeEach(() => {
@@ -252,31 +258,42 @@ test("values are ordered by (order, owner, id), so a reload cannot move a switch
 // Selection resolution: which design paints a type, and whether a follow is on
 // ---------------------------------------------------------------------------------------------
 
-test("resolve answers the design that paints the type, and native for a type nobody claims", () => {
+test("resolve answers the design the user selected on the type's line, and not-covered for a type nobody claims", () => {
 	const shell = shellFor("acme");
 	const budget = ungrouped("acme.budget", "gentle-pi.budget", "budget");
 	shell.messageDesigns.register(budget);
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "gentle-pi.budget" ? "acme.budget" : undefined));
 
-	assert.deepEqual(resolveMessageDesign("gentle-pi.budget"), { kind: "design", design: budget });
-	assert.deepEqual(resolveMessageDesign("gentle-pi.nobody"), { kind: "native" });
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.budget"), { kind: "design", design: budget });
+	assert.deepEqual(
+		resolveMessageDesignSelection("gentle-pi.nobody"),
+		{ kind: "not-covered" },
+		"no live design claims that type, so there is no switch to hold a selection",
+	);
 });
 
-test("resolve answers the value of a line in the contract's own order, never the load order", () => {
+test("resolve answers the value the user selected on the line, never the load order", () => {
 	const later = grouped("acme.later", "alerts", ["gentle-pi.settle"], "later", { order: 2 });
 	const earlier = grouped("acme.earlier", "alerts", ["gentle-pi.settle"], "earlier", { order: 1 });
 	shellFor("acme").messageDesigns.register([later, earlier]);
 
-	assert.deepEqual(resolveMessageDesign("gentle-pi.settle"), { kind: "design", design: earlier });
+	// One line is one switch, so the stored value decides which design paints the type. An order or a
+	// load order that could move the bullet under the user is exactly what the switch exists to stop.
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "alerts" ? "acme.later" : undefined));
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.settle"), { kind: "design", design: later });
+
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "alerts" ? "acme.earlier" : undefined));
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.settle"), { kind: "design", design: earlier });
 });
 
-test("a follow is on while the tool design it names is live, and answers never throw", () => {
+test("a follow is on while its target is live AND the value selected on that line, and answers never throw", () => {
 	const alerts = shellFor("acme");
 	const follow: MessageDesignFollow = { line: "cards", id: "acme.cards" };
 	const alert = ungrouped("acme.alert", "gentle-pi.settle", "alert", { follows: follow });
 	alerts.messageDesigns.register(alert);
 
 	assert.deepEqual(resolveMessageDesignFollow(follow), { line: "cards", found: false, active: false });
-	assert.deepEqual(resolveMessageDesign("gentle-pi.settle"), { kind: "native" }, "an off follow paints nothing");
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.settle"), { kind: "native" }, "an off follow paints nothing");
 
 	const dispose = alerts.toolDesigns.register({
 		line: "cards",
@@ -285,21 +302,34 @@ test("a follow is on while the tool design it names is live, and answers never t
 		label: "heading",
 		apply,
 	});
+	assert.deepEqual(
+		resolveMessageDesignFollow(follow),
+		{ line: "cards", found: true, active: false },
+		"a live target is found, but nobody has selected it",
+	);
+	assert.deepEqual(
+		resolveMessageDesignSelection("gentle-pi.settle"),
+		{ kind: "native" },
+		"a following design nobody switched on paints nothing",
+	);
+
+	// The user picks the value on the card switch, and that is what turns the follower on.
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "cards" ? "acme.cards" : undefined));
 	assert.deepEqual(resolveMessageDesignFollow(follow), { line: "cards", found: true, active: true });
-	assert.deepEqual(resolveMessageDesign("gentle-pi.settle"), { kind: "design", design: alert });
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.settle"), { kind: "design", design: alert });
 
 	dispose();
-	assert.deepEqual(resolveMessageDesign("gentle-pi.settle"), { kind: "native" }, "the follow is answered live");
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.settle"), { kind: "native" }, "the follow is answered live");
 });
 
 test("resolve never throws, whatever it is asked about", () => {
-	assert.deepEqual(resolveMessageDesign(""), { kind: "native" });
+	assert.deepEqual(resolveMessageDesignSelection(""), { kind: "not-covered" }, "no live design claims an empty type");
 	const hostile = {
 		toString: () => {
 			throw new Error("hostile");
 		},
 	};
-	assert.deepEqual(resolveMessageDesign(hostile as unknown as string), { kind: "native" });
+	assert.deepEqual(resolveMessageDesignSelection(hostile as unknown as string), { kind: "native" });
 	assert.deepEqual(resolveMessageDesignFollow({ line: "", id: "" }), { line: "", found: false, active: false });
 });
 

@@ -12,13 +12,16 @@ export { createShellApi, reportOf } from "./shell.ts";
 export { REPAINT_HANDLER, repaint, setRepaintHandler } from "./repaint.ts";
 export { definePage, resolvePages } from "./pages.ts";
 export { buildRows, registerRows } from "./rows.ts";
-export { registerToolDesigns, resolveToolDesign, toolDesignLines } from "./tool-designs.ts";
+export { registerToolDesigns, toolDesignLines } from "./tool-designs.ts";
+export { messageDesignLines, registerMessageDesigns } from "./message-designs.ts";
 export {
-	messageDesignLines,
-	registerMessageDesigns,
-	resolveMessageDesign,
+	SELECTION_STORE,
 	resolveMessageDesignFollow,
-} from "./message-designs.ts";
+	resolveMessageDesignSelection,
+	resolveToolDesignSelection,
+	selectionProblems,
+	setSelectionStore,
+} from "./selections.ts";
 export {
 	RAIL_PARTS,
 	SECTION_TONES,
