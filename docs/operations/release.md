@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: 56ed85a
+verified: 7e70cef
 status: draft
 ---
 
