@@ -197,14 +197,24 @@ jobs:
 
       # Confirms the registry exposes this exact version, from outside the
       # publish job. Reading a public package needs no credential.
+      # The registry answers a publish before every packument replica serves it:
+      # `npm publish` returns the version while `npm view` can still answer 404 for
+      # a minute or two. This polls that propagation with a bounded wait; it never
+      # retries the publish, which is idempotent and already finished.
       - name: Verify the npm entry
         run: |
           set -euo pipefail
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
-          published=$(npm view "${name}@${version}" version)
+          published=""
+          for attempt in $(seq 1 30); do
+            published=$(npm view "${name}@${version}" version 2>/dev/null || true)
+            [[ "$published" == "$version" ]] && break
+            echo "attempt ${attempt}: registry has no ${name}@${version} yet; waiting 10s for propagation"
+            sleep 10
+          done
           if [[ "$published" != "$version" ]]; then
-            echo "::error::registry reports ${published}, expected ${version}"
+            echo "::error::registry reports '${published}', expected ${version} after 5 minutes"
             exit 1
           fi
           echo "::notice::npm has ${name}@${version}"

@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: 56ed85a
+verified: 7e70cef
 status: draft
 ---
 
@@ -31,7 +31,7 @@ flowchart LR
 | --- | --- |
 | `release-preflight` | tag is `vX.Y.Z` and equals `package.json` version; `repository` names the public repo (case-sensitive, for provenance); `license` set; **zero runtime dependencies**; typecheck, build, tests; `npm pack --dry-run` lists `dist/` and none of `reference/`, `odd/`, `docs/`, `tests/`, `scripts/`; CI green on the exact commit. |
 | `release-publish` | Creates the GitHub Release with generated base notes, idempotently. |
-| `release-verify` | The release exists; the tag points at the released commit; npm `latest` equals the version; and the **published tarball** ships every file its `exports` declares. |
+| `release-verify` | The release exists; the tag points at the released commit; npm `latest` equals the version; and the **published tarball** ships every file its `exports` declares. The packument read is polled for up to 5 minutes, because `npm publish` returns before every replica of `npm view` serves the new version. |
 
 The workflow publishes to npm itself, idempotently: if `npm view name@version` already
 answers, it skips the publish and still creates the GitHub Release. The publish job
