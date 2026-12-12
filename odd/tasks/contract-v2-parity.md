@@ -56,7 +56,7 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 | T11 | Migration: v1 box read compatibility, migration note (the old package name is unpublished, nothing to deprecate), consumer migration note for `pi-odd-workspace` | S3, S7 | inline | |
 | T12 | Docs verified against the tree, `docs:check --strict` green | S6, S7 | inline | |
 | T13 | Release `0.1.0` of the renamed package through `release.yml` (OIDC, provenance) and notify the odd-worktree session | S7 | inline | |
-| T14 | Bridge scaffold `./bridge` entry + host types + session entry (`extension`, `arm`, `presence`, `notices`, `repaint`); idempotent arming across copies; detects the old `odd-worktree` bridge and does not arm a second backend | S3, S8 | worker | |
+| T14 | Bridge foundation (leaves only): `host-types`, `presence`, `notices`, `repaint` host half, `config`, a `bus` adapter over the contract registry, `settings-rows`, `visibility`, row names/labels; `./bridge` entry. The session entry is NOT here: it imports every backend | S3, S8 | worker | |
 | T15 | Bridge: `Sections` rows + preview (`sections-rows`, `sections-preview`) | S8 | worker | |
 | T16 | Bridge: capture backend (`capture`) | S3, S8 | worker | |
 | T17 | Bridge: hook backend (`hook`), only if its host exists in upstream | S8 | worker | |
@@ -66,6 +66,7 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 | T21 | Bridge: card style (`card-style-rows`, `card-style-line`, `card-style-wiring`), `requireLib` cut | S8 | worker | |
 | T22 | Bridge: tool designs (`tool-design-wiring`, `-adoption`, `-rows`) | S8 | worker | |
 | T23 | Bridge: message designs (`message-design-wiring`, `-adoption`, `-rows`) | S8 | worker | |
+| T24a | Bridge session entry LAST (`extension`, `arm`): idempotent arming across copies, old-bridge detection; ports the oracle's entry-level tests verbatim, including the presence/arm assertions that need backends and were set aside in T14 | S3, S8 | worker | |
 | T24 | Cross-unit: api/e2e/example suites ported, N-copies and old-bridge coexistence, host-reserved names | S3, S5, S8 | worker | |
 | T25 | Migration note, docs verified, `docs:check --strict` green, full gate, push, PR, merge; tell the owner it is ready to create the npm package | S6, S7, S8 | inline | |
 
@@ -110,3 +111,4 @@ and adds the collision case the original did not handle.
 - **L14** (owner, verbatim) "como dije, todo la api, para que los plugins pueda usar sus funciones e integrar con gentle shell, implementa todo, tienes igual el repo original si necesitas comprobar algo /home/jona/dev/upstream/gentle-shell. Pero la api que usaba odd-worktree ya era funciona, si te salia mas facil hacer un copy/paste y ajustar creo, nose porque no lo hiciste del inicio, pero como ya hiciste cambios nose si sea viable ya. Solo construye lo que siempre te pedi, la api/lib para plugins expandan o se integren mas bien a gentle-shell".
 - **L15** (owner, verbatim) "todo, nada a medias, pusheas y mergeas y me avisas cuando este para crear el npm nuevo". Push and merge are authorized by this line, and only once the whole API is in and the gate is green.
 - **L16** Scope correction: the design document first recorded the bridge as host-side and out of scope. That was a scoping decision taken without the owner and it contradicts S1/S2. T14-T24 bring the bridge in; each unit re-verifies its host coupling points against upstream before porting, because the explorer found several oracle line citations that no longer match.
+- **L17** Ordering correction found by the T14 worker: the oracle's `extension.ts` and `arm.ts` import every backend, so the split by file put the root first. Units now go leaves first and the entry last (T24a). Oracle assertions that need a backend or the entry are set aside verbatim, listed in the T14 report, and ported with their owning unit; none is dropped or weakened.
