@@ -293,6 +293,12 @@ export interface BuiltValue {
 	current(): boolean;
 	readonly hint?: string;
 	readonly applyOnMove?: boolean;
+	/**
+	 * What the host runs when the value is chosen. A sided switch applies on Enter (or on move when
+	 * `applyOnMove`), and that press has to reach the plugin: dropping it here leaves a switch that
+	 * looks right and does nothing.
+	 */
+	action?(): void | Promise<void>;
 }
 
 /** A button row in a built page: no `choice`, so its whole text is `label`. */

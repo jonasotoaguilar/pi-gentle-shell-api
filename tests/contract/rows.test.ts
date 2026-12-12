@@ -556,3 +556,23 @@ test("the handle offers the rows surface with the owner it declared", () => {
 	assert.equal(reportOf("app").accepted["rows"], 1);
 	assert.ok(Object.isFrozen(shell.rows), "the surface is a frozen handle, like the handle itself");
 });
+
+test("a choice value keeps the action its row declared, so the host can run it", () => {
+	const api = createShellApi({ owner: "app", contract: 2 });
+	const pressed: string[] = [];
+	api.rows.register({
+		id: "modes",
+		page: ownPage("tools", "Tools"),
+		rows: () => [
+			{ label: "Compact", preview: () => ({ title: "Compact", sample: "" }), choice: { setting: "mode", value: "compact", current: () => true }, action: () => void pressed.push("compact") },
+			{ label: "Full", preview: () => ({ title: "Full", sample: "" }), choice: { setting: "mode", value: "full", current: () => false }, action: () => void pressed.push("full") },
+		],
+	});
+	const line = buildRows(tools, ctx).rows.find((row) => row.kind === "choice");
+	assert.ok(line !== undefined && line.kind === "choice");
+	const first = line.values[0];
+	assert.ok(first !== undefined);
+	assert.equal(typeof first.action, "function");
+	first.action?.();
+	assert.deepEqual(pressed, ["compact"]);
+});

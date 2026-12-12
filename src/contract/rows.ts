@@ -326,7 +326,7 @@ function buildBlock(provider: StoredProvider, produced: readonly unknown[], refu
 				);
 				return;
 			}
-			openChoice.values.push(builtValue(provider.owner, check.label, check.preview, choice));
+			openChoice.values.push(builtValue(provider.owner, check.label, check.preview, choice, check.action));
 			return;
 		}
 		const draft: ChoiceDraft = {
@@ -334,7 +334,7 @@ function buildBlock(provider: StoredProvider, produced: readonly unknown[], refu
 			owner: provider.owner,
 			provider: provider.id,
 			setting: choice.setting,
-			values: [builtValue(provider.owner, check.label, check.preview, choice)],
+			values: [builtValue(provider.owner, check.label, check.preview, choice, check.action)],
 		};
 		openChoice = draft;
 		built.push(draft);
@@ -400,7 +400,13 @@ function checkChoice(value: unknown): ChoiceCheck {
 	};
 }
 
-function builtValue(owner: string, label: string, preview: () => RowPreview, choice: RowChoice): BuiltValue {
+function builtValue(
+	owner: string,
+	label: string,
+	preview: () => RowPreview,
+	choice: RowChoice,
+	action: (() => void | Promise<void>) | undefined,
+): BuiltValue {
 	return Object.freeze({
 		owner,
 		label,
@@ -409,6 +415,9 @@ function builtValue(owner: string, label: string, preview: () => RowPreview, cho
 		current: choice.current,
 		...(choice.hint === undefined ? {} : { hint: choice.hint }),
 		...(choice.applyOnMove === undefined ? {} : { applyOnMove: choice.applyOnMove }),
+		// A value the plugin marked pressable keeps its press: the host draws the same row for a sided
+		// switch and has nowhere else to learn what pressing it means.
+		...(action === undefined ? {} : { action }),
 	});
 }
 
