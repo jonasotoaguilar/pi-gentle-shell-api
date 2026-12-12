@@ -6,7 +6,7 @@ sources:
   - scripts/release-preflight
   - scripts/release-publish
   - scripts/release-verify
-verified: fcb86fc
+verified: becdf65
 status: draft
 ---
 

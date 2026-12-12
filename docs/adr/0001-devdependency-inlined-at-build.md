@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - package.json
   - tests/packed-artifact.test.ts
-verified: fcb86fc
+verified: becdf65
 status: draft
 ---
 
