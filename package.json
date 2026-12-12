@@ -1,0 +1,45 @@
+{
+  "name": "pi-shell-contract",
+  "version": "0.0.0",
+  "description": "A dependency-free contribution protocol for Gentle Shell plugins, inlined at build time.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jonasotoaguilar/pi-shell-contract.git"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./reader": {
+      "types": "./dist/reader.d.ts",
+      "default": "./dist/reader.js"
+    },
+    "./forward": {
+      "types": "./dist/forward.d.ts",
+      "default": "./dist/forward.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "pretest": "npm run build",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "pack:check": "node scripts/pack-check.mjs",
+    "docs:check": "node scripts/docs-check.mjs --strict"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

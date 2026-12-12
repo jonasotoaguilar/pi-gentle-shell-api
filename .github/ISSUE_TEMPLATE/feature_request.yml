@@ -1,0 +1,55 @@
+name: Feature request
+description: Propose a change to the contract or the package
+labels: ["enhancement"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The contract is additive only in v1. A request that replaces a core key or adds a numeric priority needs a second real case first, and anything that exposes an authority surface is out of scope.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Pre-flight checklist
+      options:
+        - label: I checked existing issues and this is not a duplicate
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Plugin entry (contribute, types)
+        - Reader entry (read, guard, report)
+        - Declared order (plugins.json parser)
+        - Forwarder
+        - Build or packaging
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What can a plugin author or a host not do today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: "Be specific: the new field, issue code or entry, and what stays unchanged."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false

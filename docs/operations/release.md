@@ -1,0 +1,62 @@
+---
+title: Release
+owner: jonasotoaguilar
+sources:
+  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - scripts/release-preflight
+  - scripts/release-publish
+  - scripts/release-verify
+  - package.json
+  - .github/workflows/pr-checks.yml
+verified: 54cfaf2
+status: draft
+---
+
+# Release
+
+Nothing publishes on its own. A release is a `vX.Y.Z` tag the owner pushes (ADR 0005). The
+skill that owns the procedure is `release`; this page records what this repository wires.
+
+```mermaid
+flowchart LR
+    tag["Owner pushes tag vX.Y.Z"] --> pre["preflight job<br/>scripts/release-preflight"]
+    pre --> rel["release job (environment: release)<br/>npm publish --provenance, then scripts/release-publish"]
+    rel --> ver["verify job<br/>npm view, scripts/release-verify"]
+```
+
+## What each script checks
+
+| Script | Checks |
+| --- | --- |
+| `release-preflight` | tag is `vX.Y.Z` and equals `package.json` version; `repository` names the public repo (case-sensitive, for provenance); `license` set; **zero runtime dependencies**; typecheck, build, tests; `npm pack --dry-run` lists `dist/` and none of `reference/`, `odd/`, `docs/`, `tests/`, `scripts/`; CI green on the exact commit. |
+| `release-publish` | Creates the GitHub Release with generated base notes, idempotently. |
+| `release-verify` | The release exists; the tag points at the released commit; npm `latest` equals the version. |
+
+The workflow publishes to npm itself, idempotently: if `npm view name@version` already
+answers, it skips the publish and still creates the GitHub Release.
+
+## One-time setup (owner)
+
+1. Create the protected environment `release` in the GitHub repository.
+2. Make sure `package.json` has the right `repository` (public URL), `license` and `files` **before the first publish**: they are immutable with the version.
+3. Publish the **first version by hand** (`npm login`, `npm publish --access public`, 2FA; store no token). npm cannot bootstrap OIDC.
+4. Right after, bind the npm trusted publisher to this repository, workflow filename `release.yml`, environment `release`.
+5. Cut the next version **within 2 days**: npm expires a trusted-publisher configuration that has not completed a publish in that window.
+
+## Cutting a release
+
+Follow the `release` skill: version and docs aligned, preflight green, then an annotated tag
+on the exact commit, push the tag, watch the run to a terminal state
+(`gh run watch <run-id> --exit-status --compact`), then curate the release notes on the
+published release from the skill's template.
+
+## Rollback
+
+A published version is immutable. Fix the cause and cut the next patch. Re-running the same
+tag is safe because the publish step is idempotent. Never delete a published version, and
+never move or delete a tag without an explicit decision.
+
+## Open questions
+
+- Package name `pi-shell-contract` availability on npm: unchecked (O5). TBD (owner: jonasotoaguilar).

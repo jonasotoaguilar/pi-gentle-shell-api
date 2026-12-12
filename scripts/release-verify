@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Verifies the published release from outside the publish job: the release
+# exists for this tag and commit, npm has the version, and `latest` points at it.
+set -euo pipefail
+
+: "${RELEASE_TAG:?RELEASE_TAG is required}"
+: "${RELEASE_COMMIT:?RELEASE_COMMIT is required}"
+: "${RELEASE_REPOSITORY:?RELEASE_REPOSITORY is required}"
+
+fail() { echo "::error::$*"; exit 1; }
+
+gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null || fail "no GitHub release for $RELEASE_TAG"
+
+tag_commit=$(git rev-parse "$RELEASE_TAG^{commit}")
+[[ "$tag_commit" == "$RELEASE_COMMIT" ]] || fail "tag $RELEASE_TAG points at $tag_commit, expected $RELEASE_COMMIT"
+
+name=$(node -p "require('./package.json').name")
+version=$(node -p "require('./package.json').version")
+latest=$(npm view "$name" dist-tags.latest)
+[[ "$latest" == "$version" ]] || fail "npm latest is $latest, expected $version"
+
+echo "::notice::$name@$version is published and latest"
