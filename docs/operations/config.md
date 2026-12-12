@@ -7,7 +7,7 @@ sources:
   - src/reader.ts
   - src/forward.ts
   - src/order.ts
-verified: d06108b
+verified: fcb86fc
 status: draft
 ---
 

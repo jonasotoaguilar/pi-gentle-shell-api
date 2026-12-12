@@ -6,7 +6,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/**
-verified: d06108b
+verified: fcb86fc
 status: draft
 ---
 
