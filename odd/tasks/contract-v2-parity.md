@@ -37,6 +37,8 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 - **S7** Release and hand over when ready: "cuando este listo sacas release y notificas al
   odd-wortree para que continue usando la nueva version".
 
+- **S8** The whole API, bridge included: "como dije, todo la api, para que los plugins pueda usar sus funciones e integrar con gentle shell, implementa todo". "Solo construye lo que siempre te pedi, la api/lib para plugins expandan o se integren mas bien a gentle-shell". "todo, nada a medias, pusheas y mergeas y me avisas cuando este para crear el npm nuevo". The package carries the code that attaches registrations to Gentle Shell (session entry, row capture, rail, card/tool/message design wiring, status lines), not only the registration contract. Source of truth for the host: `/home/jona/dev/upstream/gentle-shell`; the original working code is `odd-worktree` `lib/shell-api/` (12e9b9a) and may be copied and adjusted.
+
 ## Tasks
 
 | ID | Task | Specs | Route | Commit |
@@ -54,6 +56,18 @@ duplicate silently. Design: `docs/design/identity-and-collisions.md`.
 | T11 | Migration: v1 box read compatibility, migration note (the old package name is unpublished, nothing to deprecate), consumer migration note for `pi-odd-workspace` | S3, S7 | inline | |
 | T12 | Docs verified against the tree, `docs:check --strict` green | S6, S7 | inline | |
 | T13 | Release `0.1.0` of the renamed package through `release.yml` (OIDC, provenance) and notify the odd-worktree session | S7 | inline | |
+| T14 | Bridge scaffold `./bridge` entry + host types + session entry (`extension`, `arm`, `presence`, `notices`, `repaint`); idempotent arming across copies; detects the old `odd-worktree` bridge and does not arm a second backend | S3, S8 | worker | |
+| T15 | Bridge: `Sections` rows + preview (`sections-rows`, `sections-preview`) | S8 | worker | |
+| T16 | Bridge: capture backend (`capture`) | S3, S8 | worker | |
+| T17 | Bridge: hook backend (`hook`), only if its host exists in upstream | S8 | worker | |
+| T18 | Bridge: rail backend (`sidebar`) | S3, S8 | worker | |
+| T19 | Bridge: rail rendering (`sidebar-render`, `section-panel`, `section-pointer`) | S8 | worker | |
+| T20 | Bridge: rows bus host half and `plugin-lines` | S5, S8 | worker | |
+| T21 | Bridge: card style (`card-style-rows`, `card-style-line`, `card-style-wiring`), `requireLib` cut | S8 | worker | |
+| T22 | Bridge: tool designs (`tool-design-wiring`, `-adoption`, `-rows`) | S8 | worker | |
+| T23 | Bridge: message designs (`message-design-wiring`, `-adoption`, `-rows`) | S8 | worker | |
+| T24 | Cross-unit: api/e2e/example suites ported, N-copies and old-bridge coexistence, host-reserved names | S3, S5, S8 | worker | |
+| T25 | Migration note, docs verified, `docs:check --strict` green, full gate, push, PR, merge; tell the owner it is ready to create the npm package | S6, S7, S8 | inline | |
 
 Parity oracle: the 911 tests in `odd-worktree/tests/shell-api/` describe the behaviour to
 preserve. Each task ports the tests of the capability it covers, adapted to `(owner, id)` keys,
@@ -93,3 +107,6 @@ and adds the collision case the original did not handle.
 - **L13** Defect found by the T3/T4 worker and not accepted as a risk: a stale provider disposer could
   drop the implicit page its replacement still declares, leaving `resolvePages()` disagreeing with
   rows that still draw into it. The implicit page is reference-counted per declaring provider.
+- **L14** (owner, verbatim) "como dije, todo la api, para que los plugins pueda usar sus funciones e integrar con gentle shell, implementa todo, tienes igual el repo original si necesitas comprobar algo /home/jona/dev/upstream/gentle-shell. Pero la api que usaba odd-worktree ya era funciona, si te salia mas facil hacer un copy/paste y ajustar creo, nose porque no lo hiciste del inicio, pero como ya hiciste cambios nose si sea viable ya. Solo construye lo que siempre te pedi, la api/lib para plugins expandan o se integren mas bien a gentle-shell".
+- **L15** (owner, verbatim) "todo, nada a medias, pusheas y mergeas y me avisas cuando este para crear el npm nuevo". Push and merge are authorized by this line, and only once the whole API is in and the gate is green.
+- **L16** Scope correction: the design document first recorded the bridge as host-side and out of scope. That was a scoping decision taken without the owner and it contradicts S1/S2. T14-T24 bring the bridge in; each unit re-verifies its host coupling points against upstream before porting, because the explorer found several oracle line citations that no longer match.
