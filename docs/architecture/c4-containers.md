@@ -19,7 +19,7 @@ entries exist: `.` and `./reader` (T2, T3), the order parser re-exported from `.
 
 ```mermaid
 flowchart LR
-    subgraph pkg["pi-shell-contract (published, compiled ESM + .d.ts)"]
+    subgraph pkg["pi-gentle-shell-contract (published, compiled ESM + .d.ts)"]
         main["Entry . = src/index.ts<br/><i>plugin side: CONTRACT_VERSION, CONTRIBUTIONS, contribute()</i>"]
         contribute["src/contribute.ts<br/><i>contribute() = slot.set(id, contribution)</i>"]
         slot["src/slot.ts (internal)<br/><i>STATE symbol, adopt a foreign Map, first-wins set</i>"]

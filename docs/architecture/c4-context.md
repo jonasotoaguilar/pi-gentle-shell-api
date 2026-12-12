@@ -10,7 +10,7 @@ status: draft
 
 # System context
 
-`pi-shell-contract` is a build-time library. Plugin authors depend on it while they
+`pi-gentle-shell-contract` is a build-time library. Plugin authors depend on it while they
 build; at runtime its code lives inside each plugin and meets the other plugins' copies
 in one process-wide slot that Gentle Shell reads.
 
@@ -18,7 +18,7 @@ in one process-wide slot that Gentle Shell reads.
 flowchart LR
     author(["Plugin author"])
     owner(["Plugin owner<br/>installs several plugins"])
-    pkg["<b>pi-shell-contract</b><br/>contribution protocol"]
+    pkg["<b>pi-gentle-shell-contract</b><br/>contribution protocol"]
     plugin["Plugin package<br/>(inlines the protocol)"]
     host["Gentle Shell<br/>(external)"]
     npm["npm registry<br/>(external)"]

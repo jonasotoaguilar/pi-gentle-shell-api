@@ -1,4 +1,4 @@
-# pi-shell-contract
+# pi-gentle-shell-contract
 
 A tiny, dependency-free contribution protocol for Gentle Shell plugins. A plugin
 project adds it as a **devDependency**, the plugin's build **inlines** it, and the
@@ -23,8 +23,8 @@ not, and the semver bump is where a change shows up.
 ## The idea in one screen
 
 ```ts
-// in a plugin project (devDependency: pi-shell-contract)
-import { contribute } from "pi-shell-contract";
+// in a plugin project (devDependency: pi-gentle-shell-contract)
+import { contribute } from "pi-gentle-shell-contract";
 
 contribute({
   id: "my-plugin.rows",          // <owner>.<name>
@@ -35,8 +35,8 @@ contribute({
 ```
 
 ```ts
-// in the host extension (dependency: pi-shell-contract)
-import { guard, readContributions } from "pi-shell-contract/reader";
+// in the host extension (dependency: pi-gentle-shell-contract)
+import { guard, readContributions } from "pi-gentle-shell-contract/reader";
 
 for (const entry of readContributions({ order: ["my-plugin"] })) {
   for (const row of entry.rows ?? []) {
@@ -70,8 +70,8 @@ required before the forwarder has anything to drive. `forwardToShellApi` only ev
 and a broken plugin callback degrades instead of reaching the host (S10).
 
 ```ts
-// in the host extension (dependency: pi-shell-contract)
-import { forwardToShellApi } from "pi-shell-contract/forward";
+// in the host extension (dependency: pi-gentle-shell-contract)
+import { forwardToShellApi } from "pi-gentle-shell-contract/forward";
 
 // The host implements the seam over its own internals; the package only defines it.
 const seams = {

@@ -59,4 +59,4 @@ never move or delete a tag without an explicit decision.
 
 ## Name availability
 
-`pi-shell-contract` was free on npm when checked (`npm view pi-shell-contract` answered `E404`, 2026-12-11, open question O5). The package is created by the first manual publish; nothing else reserves the name.
+`pi-gentle-shell-contract` was free on npm when checked (`npm view pi-gentle-shell-contract` answered `E404`, 2026-12-11, open question O5). The package is created by the first manual publish; nothing else reserves the name.
