@@ -7,7 +7,7 @@ sources:
   - src/adopt.ts
   - src/reader.ts
   - package.json
-verified: 34cf1bd
+verified: 4f2e56f
 status: draft
 ---
 
@@ -27,7 +27,7 @@ deprecate and no redirect to keep alive. The package is **`pi-gentle-shell-api`*
 | Entry | Use it from | What it carries |
 | --- | --- | --- |
 | `.` | a plugin, at build time | the v1 write side (`contribute`, `CONTRIBUTIONS`, `CONTRACT_VERSION`) |
-| `./contract` | a plugin | v2: `createShellApi({ owner })`, rows, sections, pages, store, selections, designs, transforms, and the host seam types |
+| `./contract` | a plugin | v2: `createShellApi({ owner })`, rows, sections, pages, selections, designs, transforms, and the host seam types |
 | `./adopt` | the host | `adopt(host)`, `getShellHost()`, `SHELL_HOST` |
 | `./bridge` | the host | the code that attaches the contract to Gentle Shell: capture, the rail, its rendering, card styles, tool and message designs, status lines |
 | `./reader` | the host | reading the v1 box, with a report instead of exceptions |

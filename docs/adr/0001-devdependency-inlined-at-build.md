@@ -4,7 +4,7 @@ owner: jonasotoaguilar
 sources:
   - package.json
   - tests/packed-artifact.test.ts
-verified: becdf65
+verified: 4f2e56f
 status: draft
 ---
 
@@ -52,5 +52,8 @@ projects (`acme-one`, `acme-two`), bundles each with esbuild (a devDependency of
 repository, never a runtime dependency), and asserts that no bare `pi-gentle-shell-api`
 specifier and no `node:` specifier survives in either bundle, that both plugin
 manifests keep `dependencies: {}` and publish only `dist/`, and that the two inlined
-copies meet in one `Symbol.for` box and round-trip through the installed reader. The
-scratch projects live only under `os.tmpdir()` and are removed in `after`.
+copies meet in one `Symbol.for` box and round-trip through the installed reader. It
+also reads the packed manifest: every subpath `exports` names is a file the tarball
+really carries (a dangling path is how `0.1.0` shipped a package with no code), and the
+host-side `./bridge` entry must be one of them. The scratch projects live only under
+`os.tmpdir()` and are removed in `after`.

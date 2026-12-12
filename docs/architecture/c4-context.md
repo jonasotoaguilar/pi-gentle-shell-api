@@ -4,36 +4,44 @@ owner: jonasotoaguilar
 sources:
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/forward.ts
-verified: fcb86fc
+  - src/adopt.ts
+  - src/contract/registry.ts
+  - src/bridge/index.ts
+verified: 4f2e56f
 status: draft
 ---
 
 # System context
 
-`pi-gentle-shell-api` is a build-time library. Plugin authors depend on it while they
-build; at runtime its code lives inside each plugin and meets the other plugins' copies
-in one process-wide slot that Gentle Shell reads.
+`pi-gentle-shell-api` is a build-time library for plugins and a runtime library for the host. Plugin
+authors depend on it while they build; at runtime its plugin-side code lives inside each plugin and
+meets the other plugins' copies in one process-wide slot. The host side of the package is what reads
+that slot: `./bridge` attaches to the hooks Gentle Shell exposes and `./adopt` delivers to a
+`ShellHost` seam where a host implements one.
 
 ```mermaid
 flowchart LR
     author(["Plugin author"])
     owner(["Plugin owner<br/>installs several plugins"])
-    pkg["<b>pi-gentle-shell-api</b><br/>contribution protocol"]
+    pkg["<b>pi-gentle-shell-api</b><br/>shell api"]
     plugin["Plugin package<br/>(inlines the protocol)"]
+    hostside["Host-side entries<br/>./bridge, ./adopt"]
     host["Gentle Shell<br/>(external)"]
     npm["npm registry<br/>(external)"]
     author -->|"devDependency, build"| pkg
     pkg -->|"inlined into dist"| plugin
-    plugin -->|"contribute() into the shared slot"| host
+    plugin -->|"registrations in one process-wide slot"| host
+    host -->|"imports"| hostside
+    hostside -->|"registers, arms, paints"| host
     owner -->|"plugins.json order"| host
     pkg -->|"published with provenance"| npm
 ```
 
 | Actor or system | Role | Integration | Owner |
 | --- | --- | --- | --- |
-| Plugin author | Builds a plugin that adds rows or a sidebar section | devDependency, bundler | plugin author |
+| Plugin author | Builds a plugin that adds rows, a rail section, a card style or a design | devDependency, bundler | plugin author |
 | Plugin owner | Installs plugins, orders them | `plugins.json` in the host config home | the user |
-| Gentle Shell | Reads the box, paints customize and sidebar | `globalThis[Symbol.for("gentle-pi.contributions/v1")]`, plus the seams it exposes itself | Gentle-Programming |
+| Gentle Shell | Paints customize and the rail; exposes the hooks the bridge attaches to | its own extension surface (`ctx.ui.custom`, the rail map, `ctx.ui.setStatus`, the tool and message renderer hooks) | Gentle-Programming |
 | npm registry | Distributes this package | Trusted Publishing (OIDC) | jonasotoaguilar |
 
 ## Open questions

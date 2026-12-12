@@ -9,7 +9,7 @@ sources:
   - scripts/release-verify
   - package.json
   - .github/workflows/pr-checks.yml
-verified: 7e70cef
+verified: 4f2e56f
 status: draft
 ---
 
@@ -50,8 +50,11 @@ existed. A by-hand publish must keep the hook in place, because it bypasses
 
 1. Create the protected environment `release` in the GitHub repository.
 2. Make sure `package.json` has the right `repository` (public URL), `license` and `files` **before the first publish**: they are immutable with the version.
-3. Publish the **first version by hand** (`npm login`, `npm publish --access public`, 2FA; store no token). npm cannot bootstrap OIDC.
-4. Right after, bind the npm trusted publisher to this repository, workflow filename `release.yml`, environment `release`.
+3. The first publish of this name happened **by hand** and is history: `0.1.0` of
+   `pi-gentle-shell-api` is on npm, published without a tag and without provenance, before the
+   `prepack` guard existed. npm cannot bootstrap OIDC, so that publish is what step 4 binds to;
+   nothing here needs to publish by hand again.
+4. Bind the npm trusted publisher to this repository, workflow filename `release.yml`, environment `release`.
 5. Cut the next version **within 2 days**: npm expires a trusted-publisher configuration that has not completed a publish in that window.
 
 ## Cutting a release
@@ -69,4 +72,9 @@ never move or delete a tag without an explicit decision.
 
 ## Name availability
 
-`pi-gentle-shell-contract` was free on npm when checked (`npm view pi-gentle-shell-contract` answered `E404`, 2026-12-11, open question O5). The package is created by the first manual publish; nothing else reserves the name.
+`pi-gentle-shell-api` is taken by this package: `0.1.0` was published by hand and empty, before this
+workflow and its `prepack` guard existed (L2, L3 of the feature document), and it never carried a tag,
+so the next version is the first release this repository cuts. The earlier name
+`pi-gentle-shell-contract` was free when checked (`npm view pi-gentle-shell-contract` answered `E404`,
+2026-12-11, open question O5) and stays unpublished: nothing to deprecate and no redirect to keep
+alive.

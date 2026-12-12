@@ -6,7 +6,7 @@ sources:
   - reference/b-plugin-contract-pr3248/lib/plugin-order.ts
   - reference/b-plugin-contract-pr3248/docs/plugin-api.md
   - src/**
-verified: fcb86fc
+verified: 4f2e56f
 status: draft
 ---
 
@@ -18,6 +18,12 @@ what is wrong with a stable code and applies the owner's declared order; `forwar
 takes that validated list and calls the additive seam the host implements. This is the
 contract of `reference/b-plugin-contract-pr3248/` (Gentle Shell PR #3248), ported to this
 package, plus that forwarder (spec S9).
+
+This page describes the **v1** box. The package's current contract is **v2** — `./contract`,
+`createShellApi({ owner })`, keys `(owner, id)` — described in
+[identity and collisions](../../design/identity-and-collisions.md) and reached from v1 in
+[migration](../../operations/migration.md). Both ship: v1 stays readable, and `adopt()` reports a
+v1 payload instead of delivering it to a v2 seam.
 
 **Who uses it:** plugin authors (write side), the Gentle Shell extension that reads the
 box (read side), and the host code that implements the seam interface the forwarder
@@ -80,6 +86,21 @@ belongs here as a plain interface (O1, 2026-12-11).
 | Only validated contributions are forwarded, each id once, in declared order | `src/forward.ts:forwardToShellApi` |
 | The forwarder exposes `addRows` and `addSidebarSection` only, never an authority surface | `src/forward.ts:ShellSeams` (S10) |
 
+## The v2 contract beside it
+
+v1 and v2 are separate entries over separate boxes. The only thing that touches both is `adopt()`:
+it reads the v1 box through its own adoption path and reports its payloads instead of delivering them
+to a v2 seam.
+
+| Concern | v1 (this page) | v2 (`./contract`) |
+| --- | --- | --- |
+| Write side | `contribute(contribution)`; the id is a bare string the plugin prefixes by hand | `createShellApi({ owner, contract })`, then `pages`, `rows`, `sections`, `cardStyles`, `transforms`, `toolDesigns`, `messageDesigns`, `repaint()` and `report()`; every key is `(owner, id)` |
+| Meeting point | `Symbol.for("gentle-pi.contributions/v1")`, a `Map<string, Contribution>` | `Symbol.for("gentle-pi.shell-api/v2")`: entries per surface, a claim count per named surface, one mutation log per owner |
+| Read side | `readContributions()` answers validated entries and a report | each surface answers the projection a host paints (`buildRows`, `renderSections`, `resolvePages`, `cardStyleValues`, `applyTransforms`, `toolDesignLines`, `messageDesignLines`) |
+| User choices | none | one selection store, `Symbol.for("gentle-pi.shell-api/v2/selections")`: the host installs one reader and every owner's switch reads it |
+| Host seam | `ShellSeams`: `addRows`, `addSidebarSection` | `ShellHost`: a `contract` version plus one optional method per surface, delivered by `adopt()` |
+| Version | `CONTRACT_VERSION` = `1`, from `./` | `CONTRACT_VERSION` = `2`, from `./contract` |
+
 ## Limits to know before relying on it
 
 - **First-wins starts at adoption, and `contribute()` always adopts.** `prepare()` wraps
@@ -100,13 +121,19 @@ belongs here as a plain interface (O1, 2026-12-11).
   host must add the seam before plugins appear in it. `forwardToShellApi` reports what it
   could not forward: `palette` and `header` have no seam even in the interface, and a
   missing `addRows` or `addSidebarSection` marks that payload `unsupported`.
+- **No installed host implements `ShellHost` either.** The v2 host entry is written against a
+  seam the Gentle Shell checkout does not supply yet; what the package does reach in that host
+  it reaches through `./bridge` and the seams the host does expose (its `ctx.ui.custom`
+  factory, the rail map, `ctx.ui.setStatus`, the tool and message renderer hooks), never
+  through `adopt()`.
 - **The host's seam must stay additive.** The protocol refuses a repeated id; the
   forwarder never replaces a value the box already kept, so a host seam's own replace
   behaviour is never reached by a refused contribution.
 - **The inlining claim is proven on the tarball.** `tests/packed-artifact.test.ts` (T7)
   packs the package, installs it into two scratch plugin projects, bundles both with
   esbuild, and asserts that no bare `pi-gentle-shell-api` or `node:` specifier survives and
-  that the two inlined copies share one box.
+  that the two inlined copies share one box. It also refuses a tarball whose `exports` name a
+  file the tarball does not carry, and requires the host-side `./bridge` entry to be exported.
 
 ## Files
 
