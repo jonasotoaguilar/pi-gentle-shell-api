@@ -116,8 +116,10 @@ export type MessageSelectionLookup = (selection: "tool" | "message", line: strin
 /**
  * What paints one custom type right now, given the value the user selected on its line. Never throws.
  *
- * A type no live design covers is `not-covered`, and the store is never asked: there is no switch for
- * the user to have set. A design that FOLLOWS a card switch is answered next, decided by that switch
+ * A type no live design claims any more still keeps its own `Message <type>` switch, because a
+ * selection is USER state: a value the user set there answers `missing` with the id it names, or
+ * `native` when the switch holds nothing, instead of reading as a `default` nobody can explain. A
+ * design that FOLLOWS a card switch is answered next, decided by that switch
  * and by nothing else — no stored value on the message side may veto it, and none is needed to turn it
  * on. A following design nobody switched on paints nothing, so the type then falls back to the line's
  * own values; if it has none, the answer is `native`.
@@ -131,7 +133,14 @@ export function selectMessageDesign(customType: string, read: MessageSelectionLo
 	if (typeof customType !== "string") return Object.freeze({ kind: "native" });
 	const live = sortedDesigns(liveMessageDesigns());
 	const claimed = live.filter((design) => design.types.includes(customType));
-	if (claimed.length === 0) return Object.freeze({ kind: "not-covered" });
+	if (claimed.length === 0) {
+		// No live claim on the type. A value still stored for it names a design that was withdrawn, and
+		// saying so is what lets the caller draw the host's own output and REPORT it rather than quietly
+		// reading as the host's default. This is the one path that opens the store for an unclaimed type.
+		const stored = read("message", customType);
+		if (stored === undefined) return Object.freeze({ kind: "native" });
+		return Object.freeze({ kind: "missing", id: stored });
+	}
 
 	// The follow is answered live, from the card-design registry, so a target that registers, is
 	// selected or goes away later flips this design without a re-registration.

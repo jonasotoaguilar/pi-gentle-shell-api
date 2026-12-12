@@ -258,7 +258,7 @@ test("values are ordered by (order, owner, id), so a reload cannot move a switch
 // Selection resolution: which design paints a type, and whether a follow is on
 // ---------------------------------------------------------------------------------------------
 
-test("resolve answers the design the user selected on the type's line, and not-covered for a type nobody claims", () => {
+test("resolve answers the design the user selected on the type's line, and native for a type nobody claims", () => {
 	const shell = shellFor("acme");
 	const budget = ungrouped("acme.budget", "gentle-pi.budget", "budget");
 	shell.messageDesigns.register(budget);
@@ -267,8 +267,8 @@ test("resolve answers the design the user selected on the type's line, and not-c
 	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.budget"), { kind: "design", design: budget });
 	assert.deepEqual(
 		resolveMessageDesignSelection("gentle-pi.nobody"),
-		{ kind: "not-covered" },
-		"no live design claims that type, so there is no switch to hold a selection",
+		{ kind: "native" },
+		"no live design claims that type and its own switch holds nothing, so the host's own output draws",
 	);
 });
 
@@ -323,7 +323,8 @@ test("a follow is on while its target is live AND the value selected on that lin
 });
 
 test("resolve never throws, whatever it is asked about", () => {
-	assert.deepEqual(resolveMessageDesignSelection(""), { kind: "not-covered" }, "no live design claims an empty type");
+	// An empty type name is claimed by nobody and its own switch holds nothing: the host's own output.
+	assert.deepEqual(resolveMessageDesignSelection(""), { kind: "native" });
 	const hostile = {
 		toString: () => {
 			throw new Error("hostile");

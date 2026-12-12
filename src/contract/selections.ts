@@ -20,11 +20,12 @@
 // is reported once per (space, switch, cause), because a resolve runs on every pass and an unchanged
 // failure is one fact about one switch, not one fact per frame.
 //
-// The four answers a resolve can give belong to the design modules, which own the lines:
-// `not-covered` (no live design claims the call, asked first: a switch that does not exist cannot
-// carry a selection), `native`, `design`, and `missing` (the selected design was withdrawn). A
-// card-style resolve has no `not-covered`, because the host always paints that one line. This module
-// is only the seam between those lines and the user's store.
+// The four answers a resolve can give belong to the design modules, which own the lines, and the
+// selection is read FIRST, because user state outlives the designs that made the switch: `native` (the
+// switch holds nothing), `design`, `missing` (the selected design was withdrawn — also when nothing
+// claims the call any more), and `not-covered` (the selected value IS live on the line but never
+// claimed this call). A card-style resolve has no `not-covered`, because the host always paints that
+// one line. This module is only the seam between those lines and the user's store.
 
 import { selectCardStyle } from "./card-styles.ts";
 import { describeValue, isRecord } from "./input.ts";

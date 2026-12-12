@@ -11,9 +11,12 @@
 // - `label` is the text a human reads on the switch, so two designs of one line may not read the same
 //   words. The second registration is refused whole and the report names the owner that holds it;
 //   a refused registration never happened, so the keeper's report never mentions it.
-// - a tool has at most ONE unscoped claim. A scoped claim narrows the calls it owns and coexists with
-//   it (and with every other scoped claim); a second unscoped claim would make two designs own the
-//   same call, so it is refused whole.
+// - a tool has at most ONE unscoped claim PER LINE. The values of one line are the values of one
+//   switch, so two of them may both answer the same tool. Two unscoped claims of one tool on DIFFERENT
+//   lines would make two switches own the same call, so the second line's registration is refused whole.
+// - the values of one line that share a `(line, tool)` must agree on that tool's scope: one line is one
+//   switch per call of a tool, so it cannot answer the same call two ways depending on which value the
+//   user picked. The scope OBJECT is the identity, so a plugin that means one scope shares one object.
 //
 // A registration is refused whole, including every other design of the same batch: the batch is
 // planned against a copy of the live state and installed only when every member passed, so a refusal
@@ -131,11 +134,15 @@ export function registerToolDesigns(owner: string, input: ToolDesignInput | read
  * What draws one tool's card for one call right now, given the value the user selected on each line.
  *
  * A line is a candidate because it CLAIMS the call: a scoped claim whose scope matches `args` first,
- * then the tool's one unscoped claim. The store is not asked when no line claims the call at all
- * (`not-covered`): a switch that does not exist cannot hold a selection the user made, and asking
- * would report a store failure for a line the user never saw. The first candidate whose selection is
- * a live design covering this tool answers; a candidate that holds no selection, the host's own
- * label, a withdrawn design or a design of another call declines, and the next candidate answers.
+ * then the tool's unscoped claim. The first candidate whose selection is a live design covering this
+ * tool answers; a candidate that holds no selection, the host's own label, a withdrawn design or a
+ * design of another call declines, and the next candidate answers.
+ *
+ * The user's selection on a switch is USER state, so it outlives the designs that made the switch: a
+ * tool no live design claims any more still has its own `Card <tool>` switch, and a value the user set
+ * there answers `missing` with the id it names (or `native` when it holds nothing), instead of reading
+ * as a `default` nobody can explain. `not-covered` stays for the one case it names: the selected value
+ * IS live on the line but never claimed this call.
  *
  * Without `args` the call is unknown, so no scoped claim is a candidate and only the unscoped claim
  * of the tool can answer.
@@ -149,10 +156,18 @@ export function selectToolDesign(
 	readSelection: (line: string) => string | undefined,
 ): ToolDesignSelection {
 	const live = sortedDesigns(liveToolDesigns());
+	// ONE snapshot of every switch this resolve reads: the store is the host's, asked once per switch and
+	// never once per candidate line, because two lines may resolve to the same switch (a grouped line
+	// named after the tool, and the tool's own line) and the user's answer cannot change mid-resolve.
+	const snapshot = new Map<string, string | undefined>();
+	const storedOn = (line: string): string | undefined => {
+		if (!snapshot.has(line)) snapshot.set(line, readSelection(line));
+		return snapshot.get(line);
+	};
 	const claims = live.filter((design) => design.follow === undefined && design.tools.includes(tool));
-	// A tool no live design claims has no switch at all: the store is not asked, because there is no
-	// selection a user could have made on a line that does not exist.
-	if (claims.length === 0) return Object.freeze({ kind: "not-covered" });
+	// A tool no live design claims has only its own switch left, and the user may have set it before the
+	// design was withdrawn: that stored value is the answer.
+	if (claims.length === 0) return answerOfLine(live, "tool", tool, tool, storedOn(tool));
 	const scoped: StoredToolDesign[] = [];
 	let unscoped: StoredToolDesign | undefined;
 	for (const design of claims) {
@@ -171,27 +186,22 @@ export function selectToolDesign(
 	if (candidates.length === 0) return Object.freeze({ kind: "native" });
 
 	let answer: ToolDesignSelection = Object.freeze({ kind: "native" });
-	// Several designs of one line are several values of ONE switch, so the store is asked once per
-	// line and the same answer serves all of them.
-	const asked = new Set<string>();
 	for (const candidate of candidates) {
-		const key = JSON.stringify([candidate.scope, candidate.line]);
-		if (asked.has(key)) continue;
-		asked.add(key);
-		answer = selectedDesignOfLine(live, candidate, tool, readSelection(candidate.line));
+		answer = answerOfLine(live, candidate.scope, candidate.line, tool, storedOn(candidate.line));
 		if (answer.kind === "design") return answer;
 	}
 	return answer;
 }
 
 /**
- * What the id the user selected on one line means for one call: the live design it names, `missing`
+ * What the id the user selected on one switch means for one call: the live design it names, `missing`
  * when that design left the line, or `not-covered` when the selected design never claimed this call.
- * A line with no selection answers `native`, which declines: the next claiming line may decide.
+ * A switch with no selection answers `native`, which declines: the next claiming line may decide.
  */
-function selectedDesignOfLine(
+function answerOfLine(
 	live: readonly StoredToolDesign[],
-	line: StoredToolDesign,
+	scope: "tool" | "line",
+	line: string,
 	tool: string,
 	stored: string | undefined,
 ): ToolDesignSelection {
@@ -201,8 +211,8 @@ function selectedDesignOfLine(
 	const chosen = live.find(
 		(design) =>
 			design.follow === undefined &&
-			design.scope === line.scope &&
-			design.line === line.line &&
+			design.scope === scope &&
+			design.line === line &&
 			design.id === stored,
 	);
 	if (chosen === undefined) return Object.freeze({ kind: "missing", id: stored });
@@ -412,12 +422,13 @@ function readOneScope(value: unknown): { readonly scope: ToolDesignScope } | { r
 	}
 	const matches = value["matches"];
 	if (typeof matches !== "function") return { problem: `needs a function as its matches member, and ${SCOPE_RULE}` };
-	return { scope: Object.freeze({ description, matches: matches as ToolDesignScope["matches"] }) };
+	return { scope: value as unknown as ToolDesignScope };
 }
 
 /**
- * The collisions a design may not cause: a label already read on its line, and a tool it would claim
- * unscoped while another design already claims it. Both name the other owner, because that is the
+ * The collisions a design may not cause, on its line and across lines: a label already read on its
+ * line, a shared `(line, tool)` whose values disagree about that tool's scope, and a tool it would
+ * claim unscoped while ANOTHER line already claims it. Each names the other owner, because that is the
  * entry the author has to find.
  */
 function conflictOf(value: StoredToolDesign, live: readonly StoredToolDesign[]): DesignProblem | undefined {
@@ -433,11 +444,36 @@ function conflictOf(value: StoredToolDesign, live: readonly StoredToolDesign[]):
 				`${JSON.stringify(candidate.owner)} on ${lineText(value)}; two values reading the same cannot be told apart on one switch`,
 		};
 	}
+	// One line is one switch PER CALL OF A TOOL: the values sharing a `(line, tool)` must attach the SAME
+	// scope object to it, or the line would answer one call two ways depending on which value the user
+	// picked. The object, never its shape, is the identity: a plugin that means one scope declares it once.
+	for (const tool of value.tools) {
+		const holder = live.find(
+			(candidate) =>
+				candidate.follow === undefined &&
+				sharesSwitch(candidate, value) &&
+				candidate.tools.includes(tool) &&
+				scopeOf(candidate, tool) !== scopeOf(value, tool),
+		);
+		if (holder === undefined) continue;
+		return {
+			key: value.id,
+			code: "invalid-scope",
+			detail:
+				`tool ${JSON.stringify(tool)} already carries a different scope on design ${JSON.stringify(holder.id)} of owner ` +
+				`${JSON.stringify(holder.owner)} on ${lineText(value)}; one line is one switch per call of a tool, so every value ` +
+				"sharing a (line, tool) must share the same scope object, and re-registering the same (line, id) is how a scope changes",
+		};
+	}
 	for (const tool of value.tools) {
 		if (scopeOf(value, tool) !== undefined) continue;
 		const holder = live.find(
 			(candidate) =>
-				candidate.follow === undefined && candidate.tools.includes(tool) && scopeOf(candidate, tool) === undefined,
+				candidate.follow === undefined &&
+				// The values of ONE switch are one claim: that is what a switch is.
+				!sharesSwitch(candidate, value) &&
+				candidate.tools.includes(tool) &&
+				scopeOf(candidate, tool) === undefined,
 		);
 		if (holder === undefined) continue;
 		return {
@@ -445,7 +481,7 @@ function conflictOf(value: StoredToolDesign, live: readonly StoredToolDesign[]):
 			code: "duplicate-claim",
 			detail:
 				`tool ${JSON.stringify(tool)} already belongs to ${lineText(holder)} of owner ${JSON.stringify(holder.owner)}, ` +
-				`so design ${JSON.stringify(value.id)} was refused whole; a tool has at most one unscoped claim, and a scoped one owns only the calls it matches`,
+				`so design ${JSON.stringify(value.id)} was refused whole; a tool has at most one unscoped claim per line, and a scoped one owns only the calls it matches`,
 		};
 	}
 	return undefined;
@@ -481,9 +517,43 @@ function scopeMatches(design: StoredToolDesign, scope: ToolDesignScope, tool: st
 			design,
 			`the scope of design ${JSON.stringify(design.id)} of owner ${JSON.stringify(design.owner)} answered with ${typeof answer} instead of a boolean (true or false), and a paint cannot await; the call counts as one the design does not own`,
 		);
+		// A scope that answered with a promise is a plugin bug this module must not turn into a host
+		// crash: an unhandled rejection can take the process down on a host that treats it as fatal, and
+		// this paint declines the call anyway. The recorded failure above is the whole report.
+		drainThenable(answer);
 		return false;
 	}
 	return answer;
+}
+
+/** How many links a drain follows before it stops, so a thenable chain cannot loop forever. */
+const THENABLE_DRAIN_DEPTH = 4;
+
+/**
+ * Swallow a rejected thenable without ever throwing. Both halves reach PLUGIN code — reading `then`
+ * can run a getter and calling it can run anything — so both happen inside a try: a value that cannot
+ * even be drained is still only "not an answer", and the failure the caller already recorded stands.
+ *
+ * The value `then` RETURNS is drained too, because it can itself be rejecting: an `async then` cannot
+ * throw to its caller, it rejects the promise it returns, and dropping that promise lets a host with
+ * `--unhandled-rejections=strict` fail on a paint it already declined.
+ */
+function drainThenable(value: unknown, depth = THENABLE_DRAIN_DEPTH): void {
+	if (depth <= 0) return;
+	let returned: unknown;
+	try {
+		// SAFETY: a plugin is plain JavaScript, so `then` is read as `unknown` and re-checked.
+		const then = (value as { then?: unknown } | null | undefined)?.then;
+		if (typeof then !== "function") return;
+		returned = (
+			then as (this: unknown, onFulfilled: undefined, onRejected: () => void) => unknown
+		).call(value, undefined, () => {});
+	} catch {
+		// A `then` getter or body that throws synchronously is not a rejection: the decline stands as
+		// recorded, and there is no value left to drain.
+		return;
+	}
+	drainThenable(returned, depth - 1);
 }
 
 /**
@@ -505,6 +575,15 @@ function lineText(design: StoredToolDesign): string {
 
 function sameLine(left: StoredToolDesign, right: StoredToolDesign): boolean {
 	return left.scope === right.scope && left.line === right.line;
+}
+
+/**
+ * Whether two designs are two VALUES of one switch. Only a registered line is a join point: an
+ * ungrouped design's `Card <tool>` line IS the tool's own value, so it is never a second value of a
+ * line another owner registered, and a tool keeps one unscoped claim there.
+ */
+function sharesSwitch(left: StoredToolDesign, right: StoredToolDesign): boolean {
+	return left.scope === "line" && right.scope === "line" && left.line === right.line;
 }
 
 /** The registry key of one design: its whole identity, encoded so no separator can be ambiguous. */

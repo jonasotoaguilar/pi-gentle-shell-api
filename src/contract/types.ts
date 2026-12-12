@@ -666,17 +666,23 @@ export interface ToolDesignInput {
 	 * following design contributes no value, so it takes no label and no tool claim.
 	 */
 	readonly follows?: MessageDesignFollow;
-	/** The scope of EVERY tool of a grouped registration: the same object on each claim. */
+	/**
+	 * The scope of EVERY tool of a grouped registration: the same object on each claim. One line is one
+	 * switch per call of a tool, so the values sharing a `(line, tool)` must pass the SAME object here, or
+	 * the later registration is refused whole.
+	 */
 	readonly scope?: ToolDesignScope;
 	/** The scope of each tool of a grouped registration, keyed by tool name. */
 	readonly scopes?: Readonly<Record<string, ToolDesignScope>>;
 }
 
 /**
- * What one tool call's card is drawn by right now. `native` means the host's own card; `design` is
- * the live design the user selected on the line; `missing` is a selection whose design the plugin
- * withdrew, and `not-covered` a call no live design claims — or one the selected value never claimed.
- * Every answer is a value, so a caller can act on it without matching a message.
+ * What one tool call's card is drawn by right now. `native` means the host's own card, because the
+ * switch holds no selection; `design` is the live design the user selected on the line; `missing` is
+ * a selection whose design the plugin withdrew — also when no live design claims the call any more,
+ * since the value outlives the design; and `not-covered` a selected value that IS live on the line but
+ * never claimed this call. Every answer is a value, so a caller can act on it without matching a
+ * message.
  */
 export type ToolDesignSelection =
 	| { readonly kind: "native" }
@@ -774,9 +780,11 @@ export interface MessageDesignInput {
 }
 
 /**
- * What paints one custom type right now. `native` means the host's own output; `design` is the live
- * design the user selected on the type's line; `missing` is a selection whose design the plugin
- * withdrew, and `not-covered` a type no live design claims — or one the selected value never claimed.
+ * What paints one custom type right now. `native` means the host's own output, because the switch
+ * holds no selection; `design` is the live design the user selected on the type's line; `missing` is a
+ * selection whose design the plugin withdrew — also when no live design claims the type any more,
+ * since the value outlives the design; and `not-covered` a selected value that IS live on the line but
+ * never claimed this type.
  */
 export type MessageDesignSelection =
 	| { readonly kind: "native" }

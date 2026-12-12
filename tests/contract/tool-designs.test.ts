@@ -212,6 +212,49 @@ test("a second unscoped claim inside one batch refuses the whole batch", () => {
 	assert.equal(reportOf("acme").refused[0]?.code, "duplicate-claim");
 });
 
+test("two unscoped values on ONE line may both cover the same tool: one line is one switch with two values", () => {
+	const shell = shellFor("acme");
+	const quiet = grouped("acme.quiet", "cards", ["bash"], "quiet");
+	const loud = grouped("acme.loud", "cards", ["bash"], "loud");
+	shell.toolDesigns.register([quiet, loud]);
+
+	assert.deepEqual(valuesByLine(), [["cards", ["loud", "quiet"]]], "one line, two values over one tool: the grouped switch");
+	assert.deepEqual(
+		reportOf("acme").refused,
+		[],
+		"the unscoped claim is per (line, tool): the same line claiming the tool twice is a switch, not a collision",
+	);
+
+	setSelectionStore((_kind: SelectionKind, line: string) => (line === "cards" ? "acme.loud" : undefined));
+	assert.deepEqual(resolveToolDesignSelection("bash"), { kind: "design", design: loud }, "the selected value paints the call");
+});
+
+test("two values on one line that disagree on one tool's scope are refused, naming the other owner", () => {
+	shellFor("acme").toolDesigns.register(grouped("acme.quiet", "cards", ["bash"], "quiet"));
+	shellFor("beta").toolDesigns.register(grouped("beta.skills", "cards", ["bash"], "skills", { scope: skillsScope }));
+
+	const beta = reportOf("beta");
+	assert.equal(beta.refused.length, 1, "the disagreement refuses the whole registration");
+	assert.equal(beta.refused[0]?.code, "invalid-scope");
+	assert.match(beta.refused[0]?.detail ?? "", /"acme.quiet"/, "the refusal names the design that holds the other scope");
+	assert.match(beta.refused[0]?.detail ?? "", /"acme"/, "and the owner a maintainer has to find");
+	assert.deepEqual(valuesByLine(), [["cards", ["quiet"]]], "the refused value published nothing");
+	assert.deepEqual(reportOf("acme").refused, [], "the keeper did not register anything wrong");
+});
+
+test("two values on one line that share one scope object coexist", () => {
+	const shell = shellFor("acme");
+	// The scope of a (line, tool) claim is ONE object: a plugin that means the same scope for two values
+	// passes the same declaration, and the line then reads the same scope whichever value is selected.
+	shell.toolDesigns.register([
+		grouped("acme.quiet", "cards", ["bash"], "quiet", { scope: skillsScope }),
+		grouped("acme.loud", "cards", ["bash"], "loud", { scope: skillsScope }),
+	]);
+
+	assert.deepEqual(valuesByLine(), [["cards", ["loud", "quiet"]]]);
+	assert.deepEqual(reportOf("acme").refused, [], "one shared scope object is one scope, not two");
+});
+
 // ---------------------------------------------------------------------------------------------
 // Scope rules
 // ---------------------------------------------------------------------------------------------
@@ -280,6 +323,36 @@ test("a scope that answers something other than a boolean counts as no match and
 	);
 
 	assert.deepEqual(resolveToolDesignSelection("bash", { command: "ls" }), { kind: "native" }, "a paint cannot await an answer");
+	assert.match(reportOf("acme").refused[0]?.detail ?? "", /boolean/);
+});
+
+test("a scope answering with a rejected promise is drained, so no rejection reaches the host", async () => {
+	const shell = shellFor("acme");
+	shell.toolDesigns.register(
+		grouped("acme.rejects", "cards", ["bash"], "rejects", {
+			scope: {
+				description: "answers with a rejection",
+				matches: (() => Promise.reject(new Error("scope rejected"))) as unknown as () => boolean,
+			},
+		}),
+	);
+	// A rejection the library ignores takes the whole process down on a host that treats an unhandled
+	// rejection as fatal, and this paint declines the call anyway: the answer is drained, not awaited.
+	const rejections: unknown[] = [];
+	const collect = (reason: unknown): void => {
+		rejections.push(reason);
+	};
+	process.on("unhandledRejection", collect);
+	try {
+		assert.deepEqual(resolveToolDesignSelection("bash", { command: "ls" }), { kind: "native" }, "a paint cannot await an answer");
+		// A rejection becomes unhandled only once the microtask queue drained and a turn has passed.
+		await new Promise<void>((resolve) => {
+			setTimeout(resolve, 0);
+		});
+		assert.deepEqual(rejections, [], "the rejected answer was drained, so the process never saw it");
+	} finally {
+		process.off("unhandledRejection", collect);
+	}
 	assert.match(reportOf("acme").refused[0]?.detail ?? "", /boolean/);
 });
 
@@ -423,8 +496,8 @@ test("resolve answers the design of the line the user selected, scoped line befo
 	assert.deepEqual(resolveToolDesignSelection("bash", { path: "src/index.ts" }), { kind: "design", design: base });
 	assert.deepEqual(
 		resolveToolDesignSelection("grep", { path: "/" }),
-		{ kind: "not-covered" },
-		"no live design claims grep, so there is no switch and the host's own card draws",
+		{ kind: "native" },
+		"no live design claims grep, so the host's own card draws and the tool's own switch holds nothing",
 	);
 });
 
@@ -439,6 +512,11 @@ test("resolve answers the candidate line in the contract's own order, never the 
 	shellFor("acme").toolDesigns.register([later, earlier]);
 	// Both switches hold a value and both claim the call, so the order the contract sorts the lines by
 	// decides, never the order the batch was registered in.
+	//
+	// DELIBERATE DEVIATION from the parity oracle (`tool-designs.ts:1337-1345`, odd-worktree 12e9b9a):
+	// the oracle tries the scoped claims in REGISTRATION order, so two plugins loading in another order
+	// could move the card under the user. This contract sorts the candidate lines with the shared
+	// `(order, owner, id)` comparator instead (S2/S5: load order never decides), and this test pins it.
 	setSelectionStore((_kind: SelectionKind, line: string) =>
 		line === "later" ? "acme.later" : line === "earlier" ? "acme.earlier" : undefined,
 	);
@@ -447,7 +525,9 @@ test("resolve answers the candidate line in the contract's own order, never the 
 });
 
 test("resolve never throws for a tool nobody claimed, an empty tool name or a hostile argument", () => {
-	assert.deepEqual(resolveToolDesignSelection(""), { kind: "not-covered" }, "no live design claims an empty tool name");
+	// No live design claims the empty tool name, and the tool's own switch holds nothing for it: the
+	// host's own card draws, and no switch anybody can see is invented.
+	assert.deepEqual(resolveToolDesignSelection(""), { kind: "native" });
 	// A live scoped claim reads the host's arguments, so the hostile object really does reach a scope.
 	shellFor("acme").toolDesigns.register(grouped("acme.skills", "cards", ["bash"], "skills", { scope: skillsScope }));
 	assert.deepEqual(

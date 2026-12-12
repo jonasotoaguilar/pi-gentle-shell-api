@@ -9,11 +9,13 @@
 //
 // The four answers, in the order they are asked:
 //
-// - `not-covered`: no live design claims the tool/type at all, so there is no switch and the store is
-//   never asked — a line that does not exist cannot carry a user selection;
-// - `native`: the line exists and holds no selection, or holds the host's own reserved label;
+// - `native`: the switch holds no selection (or the host's own reserved label), so the host's own
+//   output stands;
 // - `design`: the selected id is live on that line and covers this call;
-// - `missing`: the selection names an id the line no longer holds, because the plugin withdrew it.
+// - `missing`: the selection names an id the line no longer holds, because the plugin withdrew it —
+//   including when NO live design claims the tool/type at all, because a value the user really set
+//   is a fact the caller reports instead of quietly reading as the host's own output;
+// - `not-covered`: the selected id IS live on the line but never claimed this tool/type.
 
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
@@ -126,14 +128,25 @@ test("a shell with no selection store installed answers native and reports the m
 	assert.match(selectionProblems()[0]?.detail ?? "", /setSelectionStore/, "and the report names what to install");
 });
 
-test("not-covered is asked before native: a switch nobody registered is never read", () => {
+test("a tool no live design claims answers the value still stored for it: missing, or native", () => {
 	const shell = shellFor("acme");
 	shell.toolDesigns.register(ungrouped("acme.heading", "bash", "heading"));
 	const reads = install({ "tool:grep": "acme.gone" });
 
-	assert.deepEqual(resolveToolDesignSelection("grep"), { kind: "not-covered" }, "no live design claims this tool");
-	assert.deepEqual(reads, [], "a switch that does not exist cannot carry a user selection");
-	assert.deepEqual(selectionProblems(), [], "an unclaimed tool is not a fault of the store");
+	assert.deepEqual(
+		resolveToolDesignSelection("grep"),
+		{ kind: "missing", id: "acme.gone" },
+		"the tool's own switch still holds a value whose design is gone, and saying so is what lets a caller report it",
+	);
+	assert.deepEqual(reads, ["tool:grep"], "the selection is read first: one read of the tool's own switch");
+	assert.deepEqual(selectionProblems(), [], "a stored id is a value the user set, not a fault of the store");
+
+	install({});
+	assert.deepEqual(
+		resolveToolDesignSelection("grep"),
+		{ kind: "native" },
+		"with nothing stored the host's own card draws, instead of a switch nobody can see",
+	);
 });
 
 test("an empty string and a non-string answer are no selection, and both are reported", () => {
@@ -187,8 +200,9 @@ test("a selected design that left its line answers missing with the id it named"
 	const shell = shellFor("acme");
 	const skills = grouped("acme.skills", "cards", ["bash"], "skills", { scope: skillsScope });
 	// A second value keeps the line itself alive, which is what makes the withdrawal of the FIRST
-	// one visible as `missing` instead of as a line that never existed.
-	shell.toolDesigns.register(grouped("acme.everything", "cards", ["bash"], "everything", { scope: everyScope }));
+	// one visible as `missing` instead of as a line that never existed. Both values share ONE scope
+	// object, because two values sharing a (line, tool) must agree on that tool's scope.
+	shell.toolDesigns.register(grouped("acme.other", "cards", ["bash"], "other", { scope: skillsScope }));
 	const disposeSkills = shell.toolDesigns.register(skills);
 	install({ "tool:cards": "acme.skills" });
 	assert.deepEqual(resolveToolDesignSelection("bash", { path: "skills/one" }), { kind: "design", design: skills });
@@ -225,6 +239,24 @@ test("scoped precedence holds through the seam: a scoped line is asked before th
 		resolveToolDesignSelection("bash", { path: "skills/one" }),
 		{ kind: "design", design: skills },
 		"the scoped line answers once the user picked its value",
+	);
+});
+
+test("one store read per switch per resolve, however many candidate lines claim the call", () => {
+	const shell = shellFor("acme");
+	const heading = ungrouped("acme.heading", "bash", "heading");
+	// Three lines claim one call, and two of them are the SAME switch: a grouped line named after the
+	// tool shares the tool's own switch key, so the store is asked once for it and once for `cards`.
+	const skills = grouped("acme.skills", "bash", ["bash"], "skills", { scope: skillsScope });
+	const cards = grouped("acme.cards", "cards", ["bash"], "cards", { scope: everyScope });
+	shell.toolDesigns.register([heading, skills, cards]);
+	const reads = install({ "tool:bash": "acme.heading" });
+
+	assert.deepEqual(resolveToolDesignSelection("bash", { path: "skills/one" }), { kind: "design", design: heading });
+	assert.deepEqual(
+		reads,
+		["tool:bash", "tool:cards"],
+		"the store is asked once per switch and never once per candidate line",
 	);
 });
 
@@ -265,7 +297,9 @@ test("owner B's design is selected on owner A's line, and both handles read the 
 	const acme = shellFor("acme");
 	const beta = shellFor("beta");
 	const acmeValue = grouped("acme.value", "cards", ["read"], "acme-value", { scope: skillsScope });
-	const betaValue = grouped("beta.value", "cards", ["read"], "beta-value", { scope: everyScope });
+	// One line is one switch per call of a tool, so the second value of that (line, tool) shares the
+	// scope object rather than declaring a second, different one.
+	const betaValue = grouped("beta.value", "cards", ["read"], "beta-value", { scope: skillsScope });
 	acme.toolDesigns.register(acmeValue);
 	beta.toolDesigns.register(betaValue);
 	install({ "tool:cards": "beta.value" });
@@ -343,7 +377,21 @@ test("a message type answers the design selected on its line, and native without
 	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.presence"), { kind: "design", design: quiet });
 });
 
-test("a message line that is not live is not-covered, and a withdrawn value is missing", () => {
+test("a message type no live design claims answers the value still stored for it: missing, or native", () => {
+	const reads = install({ "message:gentle-pi.gone": "acme.gone" });
+
+	assert.deepEqual(
+		resolveMessageDesignSelection("gentle-pi.gone"),
+		{ kind: "missing", id: "acme.gone" },
+		"the type's own switch still holds a value whose design is gone",
+	);
+	assert.deepEqual(reads, ["message:gentle-pi.gone"], "the selection is read first, once");
+
+	install({});
+	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.gone"), { kind: "native" }, "nothing stored, nothing to report");
+});
+
+test("a message line that is not live answers missing for a withdrawn value, and native without one", () => {
 	const shell = shellFor("acme");
 	const quiet = messageLine("acme.quiet", "alerts", ["gentle-pi.settle"], "quiet");
 	shell.messageDesigns.register(messageLine("acme.loud", "alerts", ["gentle-pi.settle"], "loud"));
@@ -357,7 +405,11 @@ test("a message line that is not live is not-covered, and a withdrawn value is m
 		{ kind: "missing", id: "acme.quiet" },
 		"the switch is still there, the value the user picked is not",
 	);
-	assert.deepEqual(resolveMessageDesignSelection("gentle-pi.nobody"), { kind: "not-covered" }, "no live design claims that type");
+	assert.deepEqual(
+		resolveMessageDesignSelection("gentle-pi.nobody"),
+		{ kind: "native" },
+		"no live design claims that type and nothing is stored for it, so the host's own output draws",
+	);
 });
 
 test("a message switch that covers the type with another value is not-covered for the selected one", () => {
