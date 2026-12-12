@@ -17,6 +17,7 @@ import { registerRows, rowIssuesOf } from "./rows.ts";
 import { registerSection, sectionIssuesOf } from "./sections.ts";
 import { registerToolDesigns } from "./tool-designs.ts";
 import { resolveCardStyleSelection, resolveMessageDesignSelection, resolveToolDesignSelection } from "./selections.ts";
+import { registerTransform } from "./transforms.ts";
 import type {
 	CardStyleInput,
 	CardStylesSurface,
@@ -35,6 +36,8 @@ import type {
 	ShellApiInput,
 	ToolDesignInput,
 	ToolDesignsSurface,
+	TransformInput,
+	TransformsSurface,
 } from "./types.ts";
 
 /**
@@ -74,6 +77,11 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		resolve: () => resolveCardStyleSelection(),
 		lines: () => cardStyleValues(),
 	});
+	// A transform is one step of the one ordered pass, so the surface carries only the registration:
+	// the pass itself is `applyTransforms`, read by the host at frame time.
+	const transforms: TransformsSurface = Object.freeze({
+		register: (input: TransformInput) => registerTransform(owner, input),
+	});
 	return Object.freeze({
 		owner,
 		contract: CONTRACT_VERSION,
@@ -83,6 +91,7 @@ export function createShellApi(input: ShellApiInput): ShellApi {
 		toolDesigns,
 		messageDesigns,
 		cardStyles,
+		transforms,
 		// The frame request carries no owner: the handles of every plugin in this process ask the one
 		// host seam for one process-wide frame, so one frame paints everyone. That is the feature, not
 		// a collision: a plugin that asks second still gets its change on screen.

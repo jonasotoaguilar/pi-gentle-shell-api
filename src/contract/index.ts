@@ -15,6 +15,7 @@ export { buildRows, registerRows } from "./rows.ts";
 export { registerToolDesigns, toolDesignLines } from "./tool-designs.ts";
 export { messageDesignLines, registerMessageDesigns } from "./message-designs.ts";
 export { RESERVED_CARD_STYLES, cardStyleValues, frameCard, registerCardStyle } from "./card-styles.ts";
+export { applyTransforms, registerTransform } from "./transforms.ts";
 export {
 	SELECTION_STORE,
 	resolveCardStyleSelection,

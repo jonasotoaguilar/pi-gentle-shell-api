@@ -128,6 +128,7 @@ export interface ShellApi {
 	readonly toolDesigns: ToolDesignsSurface;
 	readonly messageDesigns: MessageDesignsSurface;
 	readonly cardStyles: CardStylesSurface;
+	readonly transforms: TransformsSurface;
 	/**
 	 * Ask the host for one differential frame, so a change is visible now instead of on the next
 	 * unrelated rebuild. It takes no owner: the handle already carries one, and the frame request is
@@ -487,6 +488,62 @@ export type RepaintUnavailableReason = "no-handler" | "handler-threw";
 export type RepaintResult =
 	| { readonly repainted: true }
 	| { readonly repainted: false; readonly reason: RepaintUnavailableReason };
+
+// ---------------------------------------------------------------------------------------------
+// Transforms: one ordered pass over the conversation's lines
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One host child that drew a line. `index` is the line it drew, and `toolName` names the tool whose
+ * child it was, when it was one. The list is the host's, so a transform reads it and never edits it.
+ */
+export interface TransformRow {
+	readonly index: number;
+	readonly toolName?: string;
+}
+
+/**
+ * Handed to a transform on every pass: the terminal's columns and, when the host can say, which child
+ * drew each line. `rows` is dropped whole when any member is malformed, so a transform never has to
+ * defend itself against a half-read mapping of the frame.
+ */
+export interface TransformContext {
+	readonly width: number;
+	readonly rows?: readonly TransformRow[];
+}
+
+/**
+ * What a plugin declares to rewrite one frame. `transform` is required and is called once per pass,
+ * never at registration: a host rebuilds the panel, so a static line list could not reflect state.
+ * The same owner re-registering the same id replaces the declaration in place.
+ */
+export interface TransformInput {
+	readonly id: string;
+	/** The plugin's INTEGRATIONS line name; it goes through the visible-name policy. */
+	readonly name?: string;
+	readonly order?: number;
+	/** The host's lines in, the lines to draw out. Called once per pass, never at registration. */
+	transform(lines: readonly string[], ctx: TransformContext): readonly string[];
+}
+
+/**
+ * One live transform: the declaration plus the identity every pass and every report needs. A host
+ * paints it, so it carries `owner` and `id`: a failure lands on the report of the plugin that wrote
+ * the function, never on a stranger's.
+ */
+export interface Transform {
+	readonly owner: string;
+	readonly id: string;
+	readonly name?: string;
+	readonly order?: number;
+	transform(lines: readonly string[], ctx: TransformContext): readonly string[];
+}
+
+/** The handle's transform surface. */
+export interface TransformsSurface {
+	/** Register a transform, or replace the one this owner already declared under the same id. */
+	register(input: TransformInput): Disposer;
+}
 
 // ---------------------------------------------------------------------------------------------
 // The selection store: the user's choice on one switch
