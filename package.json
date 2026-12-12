@@ -1,6 +1,6 @@
 {
   "name": "pi-gentle-shell-contract",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A dependency-free contribution protocol for Gentle Shell plugins, inlined at build time.",
   "type": "module",
   "license": "MIT",
@@ -31,6 +31,7 @@
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "pretest": "npm run build",
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",

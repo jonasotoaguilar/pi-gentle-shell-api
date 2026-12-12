@@ -19,4 +19,29 @@ version=$(node -p "require('./package.json').version")
 latest=$(npm view "$name" dist-tags.latest)
 [[ "$latest" == "$version" ]] || fail "npm latest is $latest, expected $version"
 
-echo "::notice::$name@$version is published and latest"
+# The published tarball must carry the code its manifest promises. Reading the
+# version proves npm has an entry, not that the entry installs: a version whose
+# `exports` point at files it does not ship is a valid-looking, empty package.
+# Only the artifact the registry serves can answer that, so it is downloaded.
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+tarball=$(cd "$scratch" && npm pack "$name@$version" --silent | tail -n 1)
+[[ -f "$scratch/$tarball" ]] || fail "npm pack produced no tarball for $name@$version"
+mkdir "$scratch/unpacked"
+tar xzf "$scratch/$tarball" -C "$scratch/unpacked"
+missing=$(node -e '
+const { existsSync, readFileSync } = require("node:fs");
+const root = process.argv[1];
+const manifest = JSON.parse(readFileSync(root + "/package.json", "utf8"));
+const targets = [];
+const walk = (value) => {
+  if (typeof value === "string") targets.push(value);
+  else if (value && typeof value === "object") Object.values(value).forEach(walk);
+};
+walk(manifest.exports ?? {});
+const missing = [...new Set(targets)].filter((path) => !existsSync(root + "/" + path.replace(/^\.\//, "")));
+if (missing.length > 0) console.log(missing.join(" "));
+' "$scratch/unpacked/package")
+[[ -z "$missing" ]] || fail "the published tarball does not ship $missing, which its package.json exports"
+
+echo "::notice::$name@$version is published, latest and carries its declared entry points"
