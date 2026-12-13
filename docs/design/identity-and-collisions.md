@@ -13,7 +13,7 @@ sources:
   - src/contract/tool-designs.ts
   - src/contract/message-designs.ts
   - src/bridge/tool-design-wiring.ts
-verified: 5accd3f
+verified: 326ad68
 status: draft
 ---
 
@@ -96,7 +96,7 @@ control it. The same owner never gets a suffix: he is updating his own entry.
 | store key | keyed | owner-local by construction; same key re-set by the same owner overwrites |
 | selection value | user state | a switch's value spans owners, so it is not in an owner's store: one selection document holds a map per switch space (`tool`, `message`, `card-style`) and one reader installed by the host answers every owner's switch. The `card-style` space holds a single value, under `$` |
 | order ties | - | always `(order, owner, id)`; load order never decides |
-| `categoryPlacement` | join point | applies only to a page the owner just defined; joining an existing page keeps its position, and asking for both is refused + reported |
+| `categoryPlacement` | join point | three forms — `"end"`, `{ after: { owner, id } }` and `{ after: { host } }` — and it applies only to a page the owner just defined: joining an existing page keeps its position, so asking for both is refused + reported. An owned anchor nobody registered, and a host anchor the host builds no page for, both leave the page at the end and are reported with that reason; pages that share one host anchor keep `(order, owner, id)` among themselves |
 
 `refused` always means: the registration does not happen, the shell does not break, and the
 reason lands in the diagnostics report and on the plugin's own line. A refused registration is
@@ -133,6 +133,9 @@ shell.report(): OwnerReport
 
 `rows(ctx)` is lazy on purpose: the host rebuilds the panel, so a static array cannot reflect
 state. `page` is the union `{ own: { id, title } } | { join: { owner, id } } | { host: string }`.
+`categoryPlacement` is the union `"end" | { after: { owner, id } } | { after: { host } }`: an owned
+anchor is a reference, and a host anchor is the title the host prints for a page it builds, because
+a host page has no `(owner, id)` to reference.
 
 ## What a plugin's bundle cannot own
 
