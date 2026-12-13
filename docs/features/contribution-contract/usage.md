@@ -12,7 +12,7 @@ sources:
   - package.json
   - tests/packed-artifact.test.ts
   - tests/n-copies.test.ts
-verified: 2d16ccc
+verified: 4d1fe57
 status: draft
 ---
 
