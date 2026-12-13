@@ -79,6 +79,7 @@ type RowCheck =
 			readonly choice?: RowChoice;
 			readonly keyhint?: string;
 			readonly action?: () => void | Promise<void>;
+			readonly requiresReload?: boolean;
 		}
 	| { readonly problem: string };
 
@@ -315,6 +316,7 @@ function buildBlock(provider: StoredProvider, produced: readonly unknown[], refu
 				label: check.label,
 				preview: check.preview,
 				...(check.keyhint === undefined ? {} : { keyhint: check.keyhint }),
+				...(check.requiresReload === undefined ? {} : { requiresReload: check.requiresReload }),
 				...(check.action === undefined ? {} : { action: check.action }),
 			}));
 			return;
@@ -326,7 +328,7 @@ function buildBlock(provider: StoredProvider, produced: readonly unknown[], refu
 				);
 				return;
 			}
-			openChoice.values.push(builtValue(provider.owner, check.label, check.preview, choice, check.action));
+			openChoice.values.push(builtValue(provider.owner, check.label, check.preview, choice, check.action, check.requiresReload));
 			return;
 		}
 		const draft: ChoiceDraft = {
@@ -334,7 +336,7 @@ function buildBlock(provider: StoredProvider, produced: readonly unknown[], refu
 			owner: provider.owner,
 			provider: provider.id,
 			setting: choice.setting,
-			values: [builtValue(provider.owner, check.label, check.preview, choice, check.action)],
+			values: [builtValue(provider.owner, check.label, check.preview, choice, check.action, check.requiresReload)],
 		};
 		openChoice = draft;
 		built.push(draft);
@@ -366,6 +368,10 @@ function checkRow(value: unknown): RowCheck {
 	if (rawKeyhint !== undefined && typeof rawKeyhint !== "string") return { problem: "`keyhint` must be a string" };
 	const rawAction = value["action"];
 	if (rawAction !== undefined && typeof rawAction !== "function") return { problem: "`action` must be a function" };
+	const rawRequiresReload = value["requiresReload"];
+	if (rawRequiresReload !== undefined && typeof rawRequiresReload !== "boolean") {
+		return { problem: "`requiresReload` must be a boolean" };
+	}
 	const keyhint = typeof rawKeyhint === "string" ? rawKeyhint : undefined;
 	const action = readFunction<() => void | Promise<void>>(rawAction);
 	return {
@@ -374,6 +380,7 @@ function checkRow(value: unknown): RowCheck {
 		...(choice === undefined ? {} : { choice }),
 		...(keyhint === undefined ? {} : { keyhint }),
 		...(action === undefined ? {} : { action }),
+		...(rawRequiresReload === true ? { requiresReload: true } : {}),
 	};
 }
 
@@ -406,6 +413,7 @@ function builtValue(
 	preview: () => RowPreview,
 	choice: RowChoice,
 	action: (() => void | Promise<void>) | undefined,
+	requiresReload: boolean | undefined,
 ): BuiltValue {
 	return Object.freeze({
 		owner,
@@ -415,6 +423,7 @@ function builtValue(
 		current: choice.current,
 		...(choice.hint === undefined ? {} : { hint: choice.hint }),
 		...(choice.applyOnMove === undefined ? {} : { applyOnMove: choice.applyOnMove }),
+		...(requiresReload === undefined ? {} : { requiresReload }),
 		// A value the plugin marked pressable keeps its press: the host draws the same row for a sided
 		// switch and has nowhere else to learn what pressing it means.
 		...(action === undefined ? {} : { action }),

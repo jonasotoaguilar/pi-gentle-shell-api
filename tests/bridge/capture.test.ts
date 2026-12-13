@@ -1047,3 +1047,189 @@ test("a provider row that asks for applyOnMove keeps applying on the move", asyn
 	await host.arrow(1);
 	assert.equal(stored, "On", "an authored applyOnMove is honoured at the conversion");
 });
+
+// ---------------------------------------------------------------------------------------------
+// A row that needs a restart asks for one reminder, after the change lands
+// ---------------------------------------------------------------------------------------------
+
+/** A ui carrying the host's `notify`, recording every call. The fake host has no notify by default. */
+const notificationHost = (): { host: ReturnType<typeof createFakeHost>; calls: Array<[string, string | undefined]> } => {
+	const host = createFakeHost();
+	const calls: Array<[string, string | undefined]> = [];
+	(host.ui as Record<string, unknown>).notify = (message: string, level?: string) => {
+		calls.push([message, level]);
+	};
+	return { host, calls };
+};
+
+test("a choice row that declares requiresReload reminds the user once, after the value changed", async () => {
+	let stored = "Off";
+	const value = (candidate: "Off" | "On"): Row => ({
+		label: "Worktrees",
+		preview: () => ({ title: "Worktrees", sample: `Worktrees: ${candidate}` }),
+		choice: { setting: "Worktrees", value: candidate, current: () => stored === candidate },
+		action: () => {
+			stored = candidate;
+		},
+		...(candidate === "On" ? { requiresReload: true } : {}),
+	});
+	registerRows(OWNER, { id: "acme.reload", page: { host: "Cards" }, rows: () => [value("Off"), value("On")] });
+	const { host, calls } = notificationHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	await host.pressRow((row) => row.choice?.setting === "Worktrees" && row.choice.value === "On");
+
+	assert.equal(stored, "On", "the action still wrote the value");
+	assert.deepEqual(calls, [["Worktrees On · run /reload and start a new session to apply", "info"]], "one info reminder, naming the switch and its value");
+});
+
+test("a non-choice row that declares requiresReload reminds the user after its action runs", async () => {
+	let writes = 0;
+	registerRows(OWNER, {
+		id: "acme.write-config",
+		page: { host: "Cards" },
+		rows: () => [
+			{
+				label: "Write config",
+				preview: () => ({ title: "Write config", sample: "writes a value only a restart applies" }),
+				requiresReload: true,
+				action: () => {
+					writes += 1;
+				},
+			},
+		],
+	});
+	const { host, calls } = notificationHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	await host.press("Write config");
+
+	assert.equal(writes, 1, "the action ran once");
+	assert.deepEqual(calls, [["Write config · run /reload and start a new session to apply", "info"]], "a button row names itself in the reminder");
+});
+
+test("a row that does not declare requiresReload stays silent", async () => {
+	let stored = "Off";
+	const value = (candidate: "Off" | "On"): Row => ({
+		label: "Worktrees",
+		preview: () => ({ title: "Worktrees", sample: `Worktrees: ${candidate}` }),
+		choice: { setting: "Worktrees", value: candidate, current: () => stored === candidate },
+		action: () => {
+			stored = candidate;
+		},
+	});
+	registerRows(OWNER, {
+		id: "acme.quiet",
+		page: { host: "Cards" },
+		rows: () => [
+			...([value("Off"), value("On")] as Row[]),
+			{
+				label: "Quiet button",
+				preview: () => ({ title: "Quiet button", sample: "no reminder" }),
+				action: () => {},
+			},
+		],
+	});
+	const { host, calls } = notificationHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	await host.pressRow((row) => row.choice?.value === "On");
+	await host.press("Quiet button");
+
+	assert.equal(stored, "On", "the changes applied");
+	assert.deepEqual(calls, [], "nothing was announced");
+});
+
+test("a host without notify still applies the change, and never breaks the row", async () => {
+	let stored = "Off";
+	registerRows(OWNER, {
+		id: "acme.no-notify",
+		page: { host: "Cards" },
+		rows: () => [
+			{
+				label: "Worktrees",
+				preview: () => ({ title: "Worktrees", sample: "Worktrees: On" }),
+				choice: { setting: "Worktrees", value: "On", current: () => stored === "On" },
+				requiresReload: true,
+				action: () => {
+					stored = "On";
+				},
+			},
+			{
+				label: "Worktrees",
+				preview: () => ({ title: "Worktrees", sample: "Worktrees: Off" }),
+				choice: { setting: "Worktrees", value: "Off", current: () => stored === "Off" },
+				action: () => {
+					stored = "Off";
+				},
+			},
+		],
+	});
+	const host = createFakeHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	await host.pressRow((row) => row.choice?.value === "On");
+
+	assert.equal(stored, "On", "the value changed with no notify surface");
+});
+
+test("a press that changes nothing does not remind", async () => {
+	let stored = "On";
+	registerRows(OWNER, {
+		id: "acme.noop",
+		page: { host: "Cards" },
+		rows: () => [
+			{
+				label: "Worktrees",
+				preview: () => ({ title: "Worktrees", sample: "Worktrees: On" }),
+				choice: { setting: "Worktrees", value: "On", current: () => stored === "On" },
+				requiresReload: true,
+				action: () => {
+					// The value is already "On": pressing it changed nothing.
+				},
+			},
+			{
+				label: "Worktrees",
+				preview: () => ({ title: "Worktrees", sample: "Worktrees: Off" }),
+				choice: { setting: "Worktrees", value: "Off", current: () => stored === "Off" },
+				action: () => {
+					stored = "Off";
+				},
+			},
+		],
+	});
+	const { host, calls } = notificationHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	await host.pressRow((row) => row.choice?.value === "On");
+
+	assert.deepEqual(calls, [], "a no-op press announced nothing");
+});
+
+test("a value that applies on the move never reminds: its change is already live", async () => {
+	let stored = "Off";
+	const value = (candidate: "Off" | "On"): Row => ({
+		label: "Worktrees",
+		preview: () => ({ title: "Worktrees", sample: `Worktrees: ${candidate}` }),
+		choice: { setting: "Worktrees", value: candidate, current: () => stored === candidate, applyOnMove: true },
+		requiresReload: true,
+		action: () => {
+			stored = candidate;
+		},
+	});
+	registerRows(OWNER, { id: "acme.live", page: { host: "Cards" }, rows: () => [value("Off"), value("On")] });
+	const { host, calls } = notificationHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	host.focus("Worktrees");
+	await host.arrow(1);
+
+	assert.equal(stored, "On", "the move applied the value");
+	assert.deepEqual(calls, [], "a live change asks for no reload");
+});

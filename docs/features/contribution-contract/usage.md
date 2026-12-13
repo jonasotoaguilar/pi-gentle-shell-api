@@ -92,6 +92,22 @@ re-registering replaces in place. `shell.report()` returns this owner's accepted
 refused entries and name conflicts as a frozen snapshot. The other surfaces on the handle are
 `pages`, `toolDesigns`, `messageDesigns`, `cardStyles` and `transforms`.
 
+#### Row fields that change the menu
+
+Two optional fields on a row (`./contract`'s `Row`) decide how the menu treats it. Neither changes
+the row's shape on screen; both are read when the bridge converts the row for Gentle Shell.
+
+| Field | On | Default | Effect |
+| --- | --- | --- | --- |
+| `choice.applyOnMove` | a row with a `choice` | `false` | Moving along the `Off  On` line only moves the focus; **Enter** applies. `true` opts into live application, which is the host's own rule. |
+| `requiresReload` | any row, with or without a `choice` | absent | After the row's action actually changed the value, the bridge shows one `info` reminder through the host's `notify`: `<setting> <value> · run /reload and start a new session to apply` (a button row names its label instead). Absent means no message; a no-op press says nothing; a host without `notify` stays silent; and a value that applies on the move never reminds, because its change is already live. |
+
+`applyOnMove` is made explicit at the host conversion rather than left to the host's default, so a
+provider row that omits it cannot apply a value the user only walked past. `requiresReload` is
+boolean on purpose: the sentence is fixed, so every plugin that asks for a restart says the same
+thing and there is no second message template to validate. The message names the change and tells
+the user to `/reload`.
+
 ### 4. v1, if the plugin was written against it
 
 ```ts

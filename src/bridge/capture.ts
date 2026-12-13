@@ -332,6 +332,8 @@ interface CaptureState {
 	lastFailures: CaptureFailure[];
 	/** One record per wrapped target, so a backend transition can restore the host's own method. */
 	wrappers: Array<{ target: MutableTarget; original: unknown; wrapper: CaptureWrapper }>;
+	/** The `ctx.ui` this backend armed on, so a row's action can reach `notify` later. */
+	ui?: unknown;
 }
 
 function captureHost(): Record<symbol, CaptureState | undefined> {
@@ -385,6 +387,7 @@ export function resetCaptureStateForTests(): void {
 	state.lastOutcome = undefined;
 	state.lastFailures = [];
 	state.wrappers = [];
+	state.ui = undefined;
 	// The shared `Sections` preview keeps the last patch, which is how a shell API row finds the host's
 	// base list; a new test starts with no patched array to borrow from.
 	resetSharedSectionsPreviewForTests();
@@ -449,6 +452,9 @@ export function installCaptureBackend(ui: unknown): InstallCaptureResult {
 		return { armed: false, target: "none", outcome: "no-custom" };
 	}
 	const instance = ui as MutableTarget;
+	// Every row action runs long after this call, so the ui is kept where the reload reminder can reach
+	// the host's own `notify` (a host that has none stays silent, see `notifyReload`).
+	captureState().ui = ui;
 
 	if (Object.prototype.hasOwnProperty.call(instance, "custom")) {
 		return wrapCustom(instance, "instance");
@@ -1370,7 +1376,10 @@ function buttonHostRow(category: string, entry: BuiltButtonRow): HostCustomizeRo
 		label: entry.label,
 		preview: entry.preview,
 		...(entry.keyhint === undefined ? {} : { keyhint: entry.keyhint }),
-		action: entry.action ?? noopRowAction,
+		action:
+			entry.requiresReload === true
+				? reloadingAction(entry.label, entry.action ?? noopRowAction)
+				: (entry.action ?? noopRowAction),
 	};
 }
 
@@ -1401,8 +1410,83 @@ function choiceHostRow(category: string, setting: string, value: BuiltValue): Ho
 		},
 		// The renderer requires an action on every row (`lib/visual-customize-view.ts:123`). A value the
 		// plugin marked pressable keeps its own, so pressing the switch reaches the plugin; only a value
-		// that declared no action falls back to the no-op the host demands.
-		action: value.action ?? noopRowAction,
+		// that declared no action falls back to the no-op the host demands. A change that needs a restart
+		// gets the reminder wrapped around it; a value that applies on the move needs none.
+		action:
+			value.requiresReload === true && value.applyOnMove !== true
+				? reloadingAction(`${setting} ${value.value}`, value.action ?? noopRowAction, value.current)
+				: (value.action ?? noopRowAction),
+	};
+}
+
+/**
+ * The one reminder a row that needs a restart asks for: what changed, then what the user must do. The
+ * text is fixed on purpose — a provider that asked for the reminder gets the same sentence the host's
+ * users already recognise, and there is no second template language to validate.
+ */
+function reloadReminder(what: string): string {
+	return `${what} · run /reload and start a new session to apply`;
+}
+
+/**
+ * Show one reminder through the host's own `notify` seam (`ctx.ui.notify(message, level)`).
+ *
+ * A host with no `notify` (or one whose `notify` throws) shows nothing and loses nothing: a reminder is
+ * not a reason to break the row the user just pressed. The reminder is NOT routed through
+ * `recordNotice`, because that channel de-duplicates one message for the life of the process, while the
+ * same switch changed twice is two changes and deserves two reminders.
+ */
+function notifyReload(what: string): void {
+	const ui = captureState().ui;
+	if (ui === null || typeof ui !== "object") return;
+	let notify: unknown;
+	try {
+		notify = (ui as { notify?: unknown }).notify;
+	} catch {
+		return;
+	}
+	if (typeof notify !== "function") return;
+	try {
+		// `this` matters: Pi's notify is a method on the UI context.
+		(notify as (message: string, level?: "info") => void).call(ui, reloadReminder(what), "info");
+	} catch {
+		// A broken notify must not turn a successful change into a failed one.
+	}
+}
+
+/** Read a value's `current()` without letting a provider's throw reach the host. */
+function appliedNow(current: () => boolean): boolean {
+	try {
+		return current() === true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Wrap a row's action so a change that needs a restart reminds the user exactly once.
+ *
+ * `current` is the value's own answer to "is this value in force now". Before the action it is
+ * normally `false`; after it, `true` means the change landed (so remind) while `false` means nothing
+ * changed (so stay silent). A button row has no value to compare, so its action running IS the change.
+ * A synchronous throw, or a rejected async action, propagates exactly as before and reminds nothing,
+ * because nothing landed.
+ */
+function reloadingAction(
+	what: string,
+	action: () => void | Promise<void>,
+	current?: () => boolean,
+): () => void | Promise<void> {
+	return () => {
+		const before = current === undefined ? false : appliedNow(current);
+		const settled = (): void => {
+			if (current !== undefined && (before || !appliedNow(current))) return;
+			notifyReload(what);
+		};
+		const result = action();
+		if (isThenable(result)) return Promise.resolve(result).then(settled);
+		settled();
+		return result;
 	};
 }
 
