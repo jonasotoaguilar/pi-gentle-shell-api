@@ -8,6 +8,12 @@
 //   design row suites): they attach to the same session surfaces and observe the same menu, so they
 //   reuse this model instead of growing a second one.
 //
+// The key driver is modelled too (`focus`, `arrow`, `enter`): the view lands a line on its current
+// value, steps the cursor inside it, and runs `rows[next].action()` only while
+// `choice.applyOnMove !== false` (`lib/visual-customize-view.ts:409-417,552-566,575-577`). The
+// original's apply-on-move test built that driver in its own file; five host surfaces now share the
+// fact, so it lives here once.
+//
 // Host coupling, re-verified against the Gentle Shell checkout:
 // - `extensions/gentle-shell.ts:3775` hands the factory to `ctx.ui.custom(factory, options)`;
 // - `extensions/gentle-shell.ts:3781` constructs the view from the `rows` array it closed over;
@@ -87,6 +93,23 @@ export interface FakeHost {
 	 * line (`lib/visual-customize-view.ts:583-595`), so this reads `current()` at render time.
 	 */
 	toggleLines(): string[];
+	/**
+	 * Focus one setting line, landing on the value that is current (`:409-417`). The cursor is what
+	 * `arrow` moves and `enter` applies, exactly as the host's key driver does.
+	 */
+	focus(setting: string): void;
+	/**
+	 * ←/→ inside the focused line: move the cursor, then run the row's action ONLY if the row allows
+	 * it (`:552-566`). A value with `choice.applyOnMove !== false` applies on the move; `false` defers
+	 * to Enter.
+	 */
+	arrow(direction: -1 | 1): Promise<void>;
+	/** Enter on the focused value: always runs its action (`:575-577`). */
+	enter(): Promise<void>;
+	/** The row the cursor sits on; throws when no line was focused. */
+	focused(): FakeRow;
+	/** How many row actions the host has run so far (moves and Enter included). */
+	actions(): number;
 }
 
 const inlineHelpers: HostInlineHelpers = {
@@ -138,12 +161,66 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
 	let disposeCount = 0;
 	let factoryCallCount = 0;
 	let categories: string[] = [];
+	let actionCount = 0;
+	let focusState: { setting: string; index: number } | undefined;
 
-	const render = (): string[] => rows.filter(isVisible).map((row) => labelText(row.label));
+	const visibleRows = (): FakeRow[] => rows.filter(isVisible);
+	const render = (): string[] => visibleRows().map((row) => labelText(row.label));
 
 	const runAction = async (row: FakeRow): Promise<void> => {
+		actionCount += 1;
 		await row.action?.(inlineHelpers);
 		invalidateCount += 1; // the real view repaints after any action (`visual-customize-view.ts:579`)
+	};
+
+	/** The cursor's range inside one setting line, as the view derives it (`:552-566`). */
+	const settingRange = (name: string): { first: number; count: number } => {
+		const live = visibleRows();
+		const first = live.findIndex((row) => row.choice?.setting === name);
+		if (first < 0) throw new Error(`fake host: no setting line ${JSON.stringify(name)}`);
+		let count = 1;
+		while (first + count < live.length && live[first + count]?.choice?.setting === name) count += 1;
+		return { first, count };
+	};
+
+	const focus = (setting: string): void => {
+		const { first, count } = settingRange(setting);
+		const live = visibleRows();
+		let index = first;
+		for (let candidate = first; candidate < first + count; candidate += 1) {
+			try {
+				if (live[candidate]?.choice?.current() === true) {
+					index = candidate;
+					break;
+				}
+			} catch {
+				// An unreadable value lands on the first choice, exactly as the host does.
+			}
+		}
+		focusState = { setting, index };
+	};
+
+	const arrow = async (direction: -1 | 1): Promise<void> => {
+		if (focusState === undefined) throw new Error("fake host: focus a setting line first");
+		const { first, count } = settingRange(focusState.setting);
+		const next = focusState.index + direction;
+		// Stepping out of the value range does nothing: the host leaves the cursor where it is.
+		if (next < first || next >= first + count) return;
+		focusState = { setting: focusState.setting, index: next };
+		const row = visibleRows()[next];
+		// THE rule under test (`visual-customize-view.ts:565`): an explicit `false` defers to Enter.
+		if (row !== undefined && row.choice?.applyOnMove !== false) await runAction(row);
+	};
+
+	const focused = (): FakeRow => {
+		if (focusState === undefined) throw new Error("fake host: focus a setting line first");
+		const row = visibleRows()[focusState.index];
+		if (row === undefined) throw new Error("fake host: the focused row is gone");
+		return row;
+	};
+
+	const enter = async (): Promise<void> => {
+		await runAction(focused());
 	};
 
 	const adapter = (): FakeAdapter => ({
@@ -236,5 +313,10 @@ export function createFakeHost(options: FakeHostOptions = {}): FakeHost {
 		press,
 		pressRow,
 		toggleLines,
+		focus,
+		arrow,
+		enter,
+		focused,
+		actions: () => actionCount,
 	};
 }

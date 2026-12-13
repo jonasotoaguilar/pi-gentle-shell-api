@@ -272,6 +272,14 @@ export interface Row {
 	visible?(): boolean;
 	readonly keyhint?: string;
 	action?(): void | Promise<void>;
+	/**
+	 * `true` when this row's change only takes effect after `/reload` (and a new session): the bridge then
+	 * shows ONE `info` reminder through the host's `notify`, after the action actually changed the value.
+	 * Absent means silent. A value that applies on the move (`choice.applyOnMove: true`) never reminds,
+	 * because its change is already live — and a button row, having no value to compare, reminds whenever
+	 * its action returns.
+	 */
+	readonly requiresReload?: boolean;
 }
 
 /**
@@ -323,6 +331,8 @@ export interface BuiltValue {
 	current(): boolean;
 	readonly hint?: string;
 	readonly applyOnMove?: boolean;
+	/** Carried from the row that contributed this value; see `Row.requiresReload`. */
+	readonly requiresReload?: boolean;
 	/**
 	 * What the host runs when the value is chosen. A sided switch applies on Enter (or on move when
 	 * `applyOnMove`), and that press has to reach the plugin: dropping it here leaves a switch that
@@ -340,6 +350,8 @@ export interface BuiltButtonRow {
 	preview(): RowPreview;
 	readonly keyhint?: string;
 	action?(): void | Promise<void>;
+	/** Carried from the row that contributed this button; see `Row.requiresReload`. */
+	readonly requiresReload?: boolean;
 }
 
 /**

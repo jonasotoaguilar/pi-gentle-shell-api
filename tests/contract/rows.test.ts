@@ -576,3 +576,47 @@ test("a choice value keeps the action its row declared, so the host can run it",
 	first.action?.();
 	assert.deepEqual(pressed, ["compact"]);
 });
+
+test("a row's requiresReload reaches the build for a button and for a choice value, and a non-boolean is refused", () => {
+	const api = createShellApi({ owner: "app", contract: 2 });
+	api.rows.register({
+		id: "restart",
+		page: ownPage("tools", "Tools"),
+		rows: () => [
+			{ label: "Write config", preview: () => ({ title: "Write config", sample: "" }), requiresReload: true, action: () => {} },
+			{ label: "Mode Off", preview: () => ({ title: "Off", sample: "" }), requiresReload: true, choice: { setting: "Mode", value: "Off", current: () => false }, action: () => {} },
+			{ label: "Mode On", preview: () => ({ title: "On", sample: "" }), choice: { setting: "Mode", value: "On", current: () => true }, action: () => {} },
+		],
+	});
+	api.rows.register({
+		id: "bad",
+		page: ownPage("tools", "Tools"),
+		rows: () => [
+			{
+				label: "Bad",
+				preview: () => ({ title: "Bad", sample: "" }),
+				requiresReload: "yes" as unknown as boolean,
+				action: () => {},
+			},
+		],
+	});
+
+	const build = buildRows(tools, ctx);
+	const button = build.rows.find((row) => row.kind === "row");
+	assert.ok(button !== undefined && button.kind === "row");
+	assert.equal(button.requiresReload, true, "the button carries the field");
+
+	const line = build.rows.find((row) => row.kind === "choice");
+	assert.ok(line !== undefined && line.kind === "choice");
+	assert.deepEqual(
+		line.values.map((value) => value.requiresReload),
+		[true, undefined],
+		"only the value whose row declared it carries the field",
+	);
+	assert.deepEqual(
+		build.refused.map((entry) => [entry.code, entry.key]),
+		[["invalid-row", "bad"]],
+		"a non-boolean is refused with the field named",
+	);
+	assert.match(build.refused[0]?.detail ?? "", /requiresReload/);
+});
