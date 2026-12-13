@@ -13,7 +13,7 @@ sources:
   - src/contract/tool-designs.ts
   - src/contract/message-designs.ts
   - src/bridge/tool-design-wiring.ts
-verified: 4d1fe57
+verified: 3ebad3e
 status: draft
 ---
 
