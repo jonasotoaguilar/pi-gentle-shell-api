@@ -994,3 +994,56 @@ test("an array that cannot be spliced degrades to the separate line instead of t
 	assert.ok(rows.every((row, index) => row === before[index]), "the host's own rows stay the host's own");
 	assert.deepEqual(getCaptureDiagnostics().lastOutcome, { kind: "injected", injectedRows: 0 });
 });
+
+// ---------------------------------------------------------------------------------------------
+// A provider's choice moves the cursor and applies on Enter (A1-A4)
+// ---------------------------------------------------------------------------------------------
+
+test("a provider's choice row without applyOnMove defers to Enter, and the line still renders as one togglable line", async () => {
+	let stored = "Off";
+	const api = (value: "Off" | "On"): Row => ({
+		label: "Worktrees",
+		preview: () => ({ title: "Worktrees", sample: `Worktrees: ${value}` }),
+		choice: { setting: "Worktrees", value, current: () => stored === value },
+		action: () => {
+			stored = value;
+		},
+	});
+	registerRows(OWNER, { id: "acme.worktrees", page: { host: "Cards" }, rows: () => [api("Off"), api("On")] });
+	const host = createFakeHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	assert.deepEqual(host.toggleLines(), ["Worktrees ● Off ○ On"], "one line, the current value marked");
+	const on = host.liveRows().find((row) => row.choice?.value === "On");
+	assert.equal(on?.choice?.applyOnMove, false, "the conversion makes the host defer to Enter, not the host's own default");
+
+	host.focus("Worktrees");
+	const before = host.actions();
+	await host.arrow(1);
+	assert.equal(host.actions(), before, "moving onto a value applies nothing");
+	assert.equal(stored, "Off", "the value did not change on the move");
+	await host.enter();
+	assert.equal(stored, "On", "Enter applies the focused value");
+	assert.deepEqual(host.toggleLines(), ["Worktrees ○ Off ● On"], "and the bullet follows the applied value");
+});
+
+test("a provider row that asks for applyOnMove keeps applying on the move", async () => {
+	let stored = "Off";
+	const api = (value: "Off" | "On"): Row => ({
+		label: "Worktrees",
+		preview: () => ({ title: "Worktrees", sample: `Worktrees: ${value}` }),
+		choice: { setting: "Worktrees", value, current: () => stored === value, applyOnMove: true },
+		action: () => {
+			stored = value;
+		},
+	});
+	registerRows(OWNER, { id: "acme.immediate", page: { host: "Cards" }, rows: () => [api("Off"), api("On")] });
+	const host = createFakeHost();
+	installCaptureBackend(host.ui);
+	host.buildMenu();
+
+	host.focus("Worktrees");
+	await host.arrow(1);
+	assert.equal(stored, "On", "an authored applyOnMove is honoured at the conversion");
+});

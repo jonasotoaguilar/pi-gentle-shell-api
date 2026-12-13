@@ -853,3 +853,165 @@ test("a card style declaring one frame callback is still a selectable value on t
 	await world.host.pressRow((row) => row.choice?.value === "plain");
 	assert.equal(api.cardStyles.resolve().kind, "design", "and pressing it selects it");
 });
+
+// ---------------------------------------------------------------------------------------------
+// Moving only moves the focus; Enter applies (A1-A4)
+// ---------------------------------------------------------------------------------------------
+//
+// The user's report, against the real Gentle Shell: a plugin's `Off  On` line changed its value the
+// moment ←/→ touched it, while the host's own `Task summary` line moved the cursor and applied on
+// Enter. The host's rule is per row (`visual-customize-view.ts:552-566`), so every row this package
+// puts on the customize menu is asserted surface by surface: `focus` lands on the current value,
+// `arrow` steps the cursor, `enter` runs the action. A surface that already deferred to Enter keeps
+// its case anyway, so a later change cannot regress it silently.
+
+/** The setting line that carries a value, so a case never hard-codes a generated line name. */
+const settingOf = (host: FakeHost, value: string): string => {
+	const row = host.liveRows().find((candidate) => candidate.choice?.value === value);
+	assert.ok(row?.choice !== undefined, `a choice row carries the value ${JSON.stringify(value)}`);
+	return row.choice.setting;
+};
+
+test("a plugin's own choice row defers to Enter, and an explicit applyOnMove still applies on the move", async () => {
+	let stored = "off";
+	let live = "one";
+	const api = shell();
+	api.rows.register({
+		id: "worktrees",
+		page: { host: "Cards" },
+		rows: () => [
+			{
+				label: "Worktrees",
+				preview,
+				choice: { setting: "Worktrees", value: "Off", current: () => stored === "off" },
+				action: () => {
+					stored = "off";
+				},
+			},
+			{
+				label: "Worktrees",
+				preview,
+				choice: { setting: "Worktrees", value: "On", current: () => stored === "on" },
+				action: () => {
+					stored = "on";
+				},
+			},
+			{
+				label: "Live switch",
+				preview,
+				choice: { setting: "Live switch", value: "one", current: () => live === "one", applyOnMove: true },
+				action: () => {
+					live = "one";
+				},
+			},
+			{
+				label: "Live switch",
+				preview,
+				choice: { setting: "Live switch", value: "two", current: () => live === "two", applyOnMove: true },
+				action: () => {
+					live = "two";
+				},
+			},
+		],
+	});
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	// One line per setting, the current value marked — the shape the user reads as `Off  On`.
+	const lines = world.host.toggleLines();
+	assert.deepEqual(lines.find((line) => line.startsWith("Worktrees")), "Worktrees ● Off ○ On");
+	assert.deepEqual(lines.find((line) => line.startsWith("Live switch")), "Live switch ● one ○ two");
+
+	// The reported defect: no `applyOnMove` means the cursor moves and nothing applies.
+	world.host.focus("Worktrees");
+	const before = world.host.actions();
+	await world.host.arrow(1);
+	assert.equal(world.host.actions(), before, "moving applies no action");
+	assert.equal(stored, "off", "the value did not change on the move");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith("Worktrees")), "Worktrees ● Off ○ On");
+	await world.host.enter();
+	assert.equal(stored, "on", "Enter applies the focused value");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith("Worktrees")), "Worktrees ○ Off ● On");
+
+	// A row that ASKS for apply-on-move keeps the host's own behaviour.
+	world.host.focus("Live switch");
+	await world.host.arrow(1);
+	assert.equal(live, "two", "an explicit applyOnMove applies on the move");
+});
+
+test("the Sections toggle moves with ←/→ and applies only on Enter", async () => {
+	const api = shell();
+	api.sections.register({ id: "music", title: "MUSIC", lines: () => ["track  one"] });
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	const setting = settingOf(world.host, "shown");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "music ● shown ○ hidden");
+	world.host.focus(setting);
+	assert.equal(world.host.focused().choice?.applyOnMove, false, "the library's own toggle defers to Enter (explicit false)");
+
+	const before = world.host.actions();
+	await world.host.arrow(1);
+	assert.equal(world.host.actions(), before, "moving the cursor applies nothing");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "music ● shown ○ hidden");
+	await world.host.enter();
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "music ○ shown ● hidden");
+});
+
+test("the card-style line moves with ←/→ and applies only on Enter", async () => {
+	const api = shell();
+	api.cardStyles.register({ id: "plain", label: "plain", frame: fullFrame });
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	const setting = settingOf(world.host, "plain");
+	const plain = world.host.liveRows().find((row) => row.choice?.value === "plain");
+	assert.equal(plain?.choice?.applyOnMove, false, "a style value defers to Enter (explicit false)");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "API card style ● native ○ plain");
+
+	world.host.focus(setting);
+	await world.host.arrow(1);
+	assert.equal(api.cardStyles.resolve().kind, "native", "walking the values selects nothing");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "API card style ● native ○ plain");
+	await world.host.enter();
+	assert.equal(api.cardStyles.resolve().kind, "design", "Enter selects the focused style");
+	assert.deepEqual(world.host.toggleLines().find((line) => line.startsWith(setting)), "API card style ○ native ● plain");
+});
+
+test("a message-design line moves with ←/→ and applies only on Enter", async () => {
+	const api = shell();
+	api.messageDesigns.register({ customType: "gentle-pi.exploration-budget", id: "budget", label: "budget", preview, apply });
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	const setting = settingOf(world.host, "budget");
+	world.host.focus(setting);
+	await world.host.arrow(1);
+	assert.deepEqual(api.messageDesigns.resolve("gentle-pi.exploration-budget"), { kind: "native" }, "the move selects nothing");
+	await world.host.enter();
+	assert.equal(api.messageDesigns.resolve("gentle-pi.exploration-budget").kind, "design", "Enter selects the focused design");
+});
+
+test("a tool-design line moves with ←/→ and applies only on Enter", async () => {
+	const api = shell();
+	api.toolDesigns.register({ tool: "bash", id: "bash-heading", label: "bash heading", preview, apply });
+
+	const world = createWorld();
+	world.start();
+	world.host.buildMenu();
+
+	const setting = settingOf(world.host, "bash heading");
+	world.host.focus(setting);
+	await world.host.arrow(1);
+	assert.deepEqual(api.toolDesigns.resolve("bash"), { kind: "native" }, "the move selects nothing");
+	await world.host.enter();
+	assert.equal(api.toolDesigns.resolve("bash").kind, "design", "Enter selects the focused design");
+});

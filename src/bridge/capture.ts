@@ -1378,6 +1378,14 @@ function buttonHostRow(category: string, entry: BuiltButtonRow): HostCustomizeRo
  * A host row for one value of a setting line. The view coalesces consecutive rows sharing
  * `choice.setting` into one line (`lib/visual-customize-view.ts:396-404`), which is why one value is one
  * row here.
+ *
+ * `applyOnMove` is made EXPLICIT here, never left to the host's default. The host steps the cursor and
+ * runs `rows[next].action()` while `choice.applyOnMove !== false` (`:552-566`), so a provider row that
+ * omits the field would change its value the moment ←/→ touches it. The original staged every choice
+ * with `confirmOnEnter` for exactly that reason (`odd-worktree/lib/shell-api/rows.ts:186-198`); the
+ * extraction dropped it, and the menu applied on the move again. One behaviour for every value this
+ * package contributes: the cursor moves, Enter applies. A provider that genuinely wants live application
+ * still writes `applyOnMove: true` and keeps the host's rule.
  */
 function choiceHostRow(category: string, setting: string, value: BuiltValue): HostCustomizeRow {
 	return {
@@ -1389,7 +1397,7 @@ function choiceHostRow(category: string, setting: string, value: BuiltValue): Ho
 			value: value.value,
 			current: value.current,
 			...(value.hint === undefined ? {} : { hint: value.hint }),
-			...(value.applyOnMove === undefined ? {} : { applyOnMove: value.applyOnMove }),
+			applyOnMove: value.applyOnMove ?? false,
 		},
 		// The renderer requires an action on every row (`lib/visual-customize-view.ts:123`). A value the
 		// plugin marked pressable keeps its own, so pressing the switch reaches the plugin; only a value
