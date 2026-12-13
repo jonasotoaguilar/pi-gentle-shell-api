@@ -32,6 +32,9 @@
 // backends already install against, and each is driven through the fake host of `./fake-host.ts`.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { snapshotNotices, recordNotice, resetNoticesForTests } from "../../src/bridge/notices.ts";
@@ -66,7 +69,9 @@ import shellApiExtension, {
 } from "../../src/bridge/extension.ts";
 import type { ShellExtensionApi, ShellSessionContext, ShellSessionHandler } from "../../src/bridge/host-types.ts";
 import { registerRows } from "../../src/contract/rows.ts";
+import { registerSection } from "../../src/contract/sections.ts";
 import { SELECTION_STORE, setSelectionStore } from "../../src/contract/selections.ts";
+import { setSectionVisible } from "../../src/bridge/visibility.ts";
 import type { Row } from "../../src/contract/types.ts";
 import { V1_BRIDGE_API_SLOT, V1_BRIDGE_CAPTURE_MARKER } from "../../src/bridge/arm.ts";
 import { createFakeHost, type CustomFactory, type FakeHost } from "./fake-host.ts";
@@ -694,6 +699,51 @@ test("an old v1 bridge already wrapping custom is reported and never wrapped a s
 	);
 	world.host.buildMenu();
 	assert.equal(world.host.rendered().includes("Not a second copy"), false);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The section visibility reader: installed by the entry, read by the rail
+// ---------------------------------------------------------------------------------------------
+
+/** The rows the host's rail paints right now, through the wrapped footer part it really reads. */
+const railRows = (world: World, width = 40): string[] => {
+	const handout = world.widgets[0];
+	assert.ok(handout !== undefined, "the session mounted the rail widget");
+	const terminal = handout.tui.terminal as Record<string | symbol, unknown>;
+	const state = terminal[HOST_SIDEBAR_STATE] as { parts?: Map<string, { render: (width: number) => string[] }> } | undefined;
+	const footer = state?.parts?.get("footer");
+	assert.ok(footer !== undefined, "the host's footer part is the one the sections draw in");
+	return footer.render(width);
+};
+
+test("the entry installs the section visibility reader, so a stored flag beats defaultVisible", () => {
+	// The store is the bridge's own file under the config home: isolate it from the real home.
+	const configHome = mkdtempSync(join(tmpdir(), "gsb-entry-visibility-"));
+	const previousConfigHome = process.env.GENTLE_PI_CONFIG_HOME;
+	process.env.GENTLE_PI_CONFIG_HOME = configHome;
+	try {
+		registerSection(OWNER, { id: "quiet", title: "QUIET", defaultVisible: false, lines: () => ["quiet body"] });
+		const world = createWorld();
+		world.start();
+
+		assert.equal(
+			railRows(world).some((row) => row.includes("QUIET")),
+			false,
+			"no stored flag keeps the section's own default, so the rail paints nothing for it",
+		);
+
+		setSectionVisible(OWNER, "quiet", true);
+
+		assert.equal(
+			railRows(world).some((row) => row.includes("QUIET")),
+			true,
+			"the stored choice wins only because the entry installed the visibility reader",
+		);
+	} finally {
+		if (previousConfigHome === undefined) delete process.env.GENTLE_PI_CONFIG_HOME;
+		else process.env.GENTLE_PI_CONFIG_HOME = previousConfigHome;
+		rmSync(configHome, { recursive: true, force: true });
+	}
 });
 
 // ---------------------------------------------------------------------------------------------

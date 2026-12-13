@@ -233,6 +233,8 @@ interface PlannedPage {
 	readonly end: readonly HostCustomizeRow[];
 	readonly tail: readonly HostCustomizeRow[];
 	readonly landings: readonly PendingLanding[];
+	/** The host page this owned page asked to follow, when its `categoryPlacement` named one. */
+	readonly hostAnchor?: string;
 }
 
 /** One block's landing, before the array decides whether the planned write can be made. */
@@ -252,6 +254,12 @@ interface MenuBuild {
 	readonly failures: readonly RowProviderFailure[];
 }
 
+/** One write the host's page map must see: rows at an index of the host's own array. */
+interface EarlyInsert {
+	readonly index: number;
+	readonly rows: readonly HostCustomizeRow[];
+}
+
 /** The rows one build contributes and the array that results from placing them. */
 interface MenuPlan {
 	/** Every row this build adds, in the order the early step appends them. */
@@ -262,6 +270,12 @@ interface MenuPlan {
 	readonly hostCategories: readonly string[];
 	/** What each block asked for and where it really lands. */
 	readonly landings: readonly RowPlacementLandingRecord[];
+	/**
+	 * Rows that must exist in the host's array BEFORE it derives its page list, at the index they must
+	 * occupy. Only a page anchored to a host page needs this: the host keeps the FIRST appearance of
+	 * every category, so the page opens there only when its rows are already in that slot.
+	 */
+	readonly earlyInserts: readonly EarlyInsert[];
 }
 
 /** One wrapped `custom` call in flight, with the arrays its factory mapped. */
@@ -287,8 +301,14 @@ interface EarlyInjection {
 	readonly array: HostCustomizeRow[];
 	/** The array exactly as it was before this build wrote to it, by identity. */
 	readonly original: readonly HostCustomizeRow[];
-	/** Every row this build added, by identity, in the order it was appended. */
+	/** Every row this build added, by identity, in the plan's row order. */
 	readonly rows: readonly HostCustomizeRow[];
+	/** The rows actually appended at the tail; an inserted row is not one of them. */
+	readonly tailRows: readonly HostCustomizeRow[];
+	/** The rows written before the host's page map, at the index they were written. */
+	readonly inserts: readonly EarlyInsert[];
+	/** The array exactly as this build left it, so a later edit by the host is detectable. */
+	readonly shape: readonly HostCustomizeRow[];
 	/** The plan: where the blocks go once the host's page map has finished. */
 	readonly plan: MenuPlan;
 	/** The in-place `Sections` preview patch, when one happened, for the same rollback. */
@@ -685,8 +705,11 @@ function pickLateTarget(session: CaptureSession): LatePick {
 function placeEarlyBlocks(early: EarlyInjection): string | undefined {
 	const { array } = early;
 	if (array.length !== early.original.length + early.rows.length) return "the host array changed before the planned move";
-	for (let index = 0; index < early.original.length; index += 1) {
-		if (array[index] !== early.original[index]) return "the host array changed before the planned move";
+	// With an insert the host's own rows are no longer a prefix, so the whole shape is compared; without
+	// one the original rows still are, and that is the stricter check the tail-only path always used.
+	const expected = early.inserts.length === 0 ? early.original : early.shape;
+	for (let index = 0; index < expected.length; index += 1) {
+		if (array[index] !== expected[index]) return "the host array changed before the planned move";
 	}
 	for (const row of early.rows) {
 		if (!array.includes(row)) return "the host array changed before the planned move";
@@ -782,6 +805,36 @@ function removeTailTo(array: HostCustomizeRow[], start: number): string | undefi
 }
 
 /**
+ * Remove the rows written before the host's page map, highest index first so the earlier indices stay
+ * valid. The rows are matched by identity at their recorded slot: a host that changed them is reported
+ * instead of having its own rows removed.
+ */
+function removeEarlyInserts(early: EarlyInjection): string | undefined {
+	if (early.inserts.length === 0) return undefined;
+	const { array } = early;
+	for (const insert of [...early.inserts].sort((left, right) => right.index - left.index)) {
+		const { index, rows } = insert;
+		let present: HostCustomizeRow[];
+		try {
+			present = array.slice(index, index + rows.length);
+		} catch {
+			return "the host array could not be inspected for the inserted rows";
+		}
+		if (present.length !== rows.length || present.some((row, offset) => row !== rows[offset])) {
+			return "the host changed the inserted rows before the rollback";
+		}
+		const problem = appendedRangeProblem(array, index, rows.length);
+		if (problem !== undefined) return problem;
+		try {
+			array.splice(index, rows.length);
+		} catch {
+			return "the host array refused the inserted-range removal";
+		}
+	}
+	return undefined;
+}
+
+/**
  * Remove exactly the rows this build appended, without writing a retained host index.
  *
  * The normal case is the unchanged array `original + rows`: shrinking `length` removes the tail append
@@ -793,7 +846,7 @@ function removeTailTo(array: HostCustomizeRow[], start: number): string | undefi
  * counts for the notice.
  */
 function removeInjectedTail(early: EarlyInjection): string | undefined {
-	const { array, original, rows } = early;
+	const { array, original, tailRows: rows } = early;
 	const appended = rows.length;
 	if (appended === 0) return undefined;
 	const start = original.length;
@@ -899,7 +952,7 @@ function rollbackEarly(session: CaptureSession): void {
 	// Every step is best effort and none may throw: the host can freeze, seal or proxy its array between
 	// our append and this rollback, and a rollback that threw would replace the host's own error and skip
 	// the steps after it. An array we cannot restore is left as the host made it.
-	const rollbackProblem = removeInjectedTail(early);
+	const rollbackProblem = removeEarlyInserts(early) ?? removeInjectedTail(early);
 	if (rollbackProblem !== undefined) {
 		recordNotice(
 			`${NOTICE_PREFIX}could not fully roll back the provisional rows: ${rollbackProblem}. ` +
@@ -996,12 +1049,34 @@ function injectProvisionalRows(session: CaptureSession, array: HostCustomizeRow[
 			return;
 		}
 		const original = [...array];
-		array.push(...plan.rows);
+		// A page anchored to a host page must exist in this array BEFORE the host's page map reads it,
+		// so its rows go in at that slot while everything else keeps the tail append. The shape is
+		// built first and preflighted, so an array that refuses the write is left exactly as it was.
+		const insertedRows = new Set<HostCustomizeRow>();
+		for (const insert of plan.earlyInserts) for (const row of insert.rows) insertedRows.add(row);
+		const tailRows = plan.rows.filter((row) => !insertedRows.has(row));
+		const shape = [...original];
+		shape.push(...tailRows);
+		for (const insert of [...plan.earlyInserts].sort((left, right) => right.index - left.index)) {
+			shape.splice(insert.index, 0, ...insert.rows);
+		}
+		if (plannedArrayWriteProblem(array, shape) !== undefined) {
+			undoSharedSections(sectionPreview);
+			cardStyle.restore();
+			return;
+		}
+		array.push(...tailRows);
+		for (const insert of [...plan.earlyInserts].sort((left, right) => right.index - left.index)) {
+			array.splice(insert.index, 0, ...insert.rows);
+		}
 		markInjected(array);
 		session.early = {
 			array,
 			original,
 			rows: plan.rows,
+			tailRows,
+			inserts: plan.earlyInserts,
+			shape,
 			plan,
 			...(sectionPreview === undefined ? {} : { sectionPreview }),
 			...(cardStyle === undefined ? {} : { cardStyle }),
@@ -1144,7 +1219,7 @@ function planMenu(host: readonly HostCustomizeRow[], ctx: RowContext): MenuBuild
 		failures.push(...build.failures);
 		// No host row of this page exists yet, so the contract's order is the whole order: there is no
 		// boundary to split at and no pre-feature tail to preserve.
-		pages.push(plannedPage(page.title, pageProviders, build, false));
+		pages.push(plannedPage(page.title, pageProviders, build, false, page.hostAnchor));
 	}
 
 	return { pages, hostCategories, failures };
@@ -1159,6 +1234,7 @@ function plannedPage(
 	pageProviders: readonly BridgeRowProvider[],
 	build: RowBuild,
 	splitAroundHostRows: boolean,
+	hostAnchor?: string,
 ): PlannedPage {
 	const sides = splitAroundHostRows ? classifyProviders(pageProviders, build.refused) : new Map<string, BlockSide>();
 	const start: HostCustomizeRow[] = [];
@@ -1169,7 +1245,14 @@ function plannedPage(
 		else if (staged.side === "tail") tail.push(staged.row);
 		else end.push(staged.row);
 	}
-	return { category, start, end, tail, landings: landingsOf(category, pageProviders, build) };
+	return {
+		category,
+		start,
+		end,
+		tail,
+		landings: landingsOf(category, pageProviders, build),
+		...(hostAnchor === undefined ? {} : { hostAnchor }),
+	};
 }
 
 /** True when this provider draws into that owned page, by the same reference the contract resolves. */
@@ -1359,6 +1442,11 @@ function placementText(placement: RowPlacement | undefined): string {
  * first row and the rest after its last one. A page the host does not build (an owned or joined page)
  * has no boundary inside the array, so its rows are appended after the host's own pages, in the
  * contract's page order — a title is never used to anchor one page to another (decision L12).
+ *
+ * The one exception is a page that named a HOST page with `after: { host }`: the host derives its
+ * page list from the first appearance of each category, so that page's rows go right after the
+ * anchor page's last host row and are also recorded as an early insert. A host that does not build
+ * the anchor leaves the page at the end, and the landing names the anchor that could not be honoured.
  */
 function planPlacement(host: readonly HostCustomizeRow[], build: MenuBuild): MenuPlan {
 	const spans = new Map<string, { first: number; last: number }>();
@@ -1373,6 +1461,7 @@ function planPlacement(host: readonly HostCustomizeRow[], build: MenuBuild): Men
 
 	const before = new Map<number, HostCustomizeRow[]>();
 	const after = new Map<number, HostCustomizeRow[]>();
+	const inserted = new Map<number, HostCustomizeRow[]>();
 	const added: HostCustomizeRow[] = [];
 	const newPages: HostCustomizeRow[] = [];
 	const tail: HostCustomizeRow[] = [];
@@ -1389,8 +1478,20 @@ function planPlacement(host: readonly HostCustomizeRow[], build: MenuBuild): Men
 	for (const page of build.pages) {
 		const span = spans.get(page.category);
 		if (span === undefined) {
-			newPages.push(...page.start, ...page.end);
-			landings.push(...landingsOfMissingPage(page));
+			const anchor = page.hostAnchor;
+			const anchorSpan = anchor === undefined ? undefined : spans.get(anchor);
+			const pageRows = [...page.start, ...page.end];
+			if (anchor !== undefined && anchorSpan !== undefined) {
+				// Right after the anchor page's LAST host row, which is also where the host's first
+				// appearance of the next category begins: the page opens between the two.
+				appendAt(after, anchorSpan.last, pageRows);
+				appendAt(inserted, anchorSpan.last + 1, pageRows);
+				landings.push(...pageLandingRecords(page, pageAnchorText(anchor), pageAnchorText(anchor)));
+				continue;
+			}
+			newPages.push(...pageRows);
+			if (anchor === undefined) landings.push(...landingsOfMissingPage(page));
+			else landings.push(...pageLandingRecords(page, pageAnchorText(anchor), "end", unknownHostPageReason(anchor)));
 			continue;
 		}
 		if (page.start.length > 0) appendAt(before, span.first, page.start);
@@ -1413,7 +1514,10 @@ function planPlacement(host: readonly HostCustomizeRow[], build: MenuBuild): Men
 	}
 	planned.push(...newPages, ...tail);
 
-	return { rows: added, planned, hostCategories: build.hostCategories, landings };
+	const earlyInserts: EarlyInsert[] = [...inserted.entries()]
+		.sort((left, right) => left[0] - right[0])
+		.map(([index, rows]) => ({ index, rows }));
+	return { rows: added, planned, hostCategories: build.hostCategories, landings, earlyInserts };
 }
 
 function appendAt(target: Map<number, HostCustomizeRow[]>, index: number, rows: readonly HostCustomizeRow[]): void {
@@ -1439,6 +1543,37 @@ function asLandingRecord(landing: PendingLanding): RowPlacementLandingRecord {
 		landed: landing.landed,
 		...(landing.reason === undefined ? {} : { reason: landing.reason }),
 	};
+}
+
+/** A host page anchor as a person reads it: `after "Sections"`. */
+function pageAnchorText(anchor: string): string {
+	return `after ${JSON.stringify(anchor)}`;
+}
+
+/** The reason a page with a host anchor stays at the end: the host builds no page of that name. */
+function unknownHostPageReason(anchor: string): string {
+	return `${pageAnchorText(anchor)} is not a page the host builds, so this page landed at the end`;
+}
+
+/**
+ * The landing of every block on a page that asked to follow a host page. The page placement is the
+ * fact a reader needs here, so it replaces the row placement the block recorded: the anchor is what
+ * decides whether the page opens where its owner asked, and `landed` says where it really opened.
+ */
+function pageLandingRecords(
+	page: PlannedPage,
+	requested: string,
+	landed: string,
+	reason?: string,
+): RowPlacementLandingRecord[] {
+	return page.landings.map((landing) => ({
+		owner: landing.owner,
+		providerId: landing.providerId,
+		page: landing.page,
+		requested,
+		landed,
+		...(reason === undefined ? {} : { reason }),
+	}));
 }
 
 /**

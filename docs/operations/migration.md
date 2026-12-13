@@ -7,7 +7,7 @@ sources:
   - src/adopt.ts
   - src/reader.ts
   - package.json
-verified: ecbce63
+verified: 2d16ccc
 status: draft
 ---
 

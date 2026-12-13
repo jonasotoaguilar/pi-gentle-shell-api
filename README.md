@@ -6,11 +6,11 @@ published plugin keeps `dependencies: {}`. Several plugins can then add rows, ra
 sections, card styles and tool and message designs to Gentle Shell without colliding
 with each other, because they all speak the same contract.
 
-- npm: [`pi-gentle-shell-api`](https://www.npmjs.com/package/pi-gentle-shell-api) — published at `0.1.0`
+- npm: [`pi-gentle-shell-api`](https://www.npmjs.com/package/pi-gentle-shell-api) — published at `0.2.0`
 - Node: `>=22.18.0`
 - License: MIT
 
-> **Status: published, in development.** `0.1.0` is on npm. The v1 box (`contribute()`), the v2
+> **Status: published, in development.** `0.2.0` is on npm. The v1 box (`contribute()`), the v2
 > contract (`createShellApi({ owner })`), the reader, the `plugins.json` order parser, the
 > forwarder, the adoption path and the bridge are built and tested. Two things a consumer should
 > know: the v2 seams are new, so the Gentle Shell checkout this package was verified against

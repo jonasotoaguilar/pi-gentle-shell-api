@@ -15,6 +15,7 @@ import { ID_RULE, entriesOf, noop, readId, recordRefusal } from "./registry.ts";
 import type {
 	CategoryPlacement,
 	Disposer,
+	HostPageAnchor,
 	PageInput,
 	PageJoin,
 	RefusedEntry,
@@ -29,7 +30,8 @@ const PAGE_TITLE_SURFACE = "page.title";
 const END = "\u0000end";
 
 const CATEGORY_PLACEMENT_RULE =
-	'categoryPlacement must be "end" or { after: { owner: "<owner>", id: "<page id>" } }';
+	'categoryPlacement must be "end", { after: { owner: "<owner>", id: "<page id>" } } or ' +
+	'{ after: { host: "<host page>" } }';
 
 /** One stored page definition: the owner's own words, never another owner's. */
 interface StoredPage {
@@ -216,11 +218,18 @@ function pagePlan(): PagePlan {
 			anchors.set(key, END);
 			continue;
 		}
-		const target = pageKeyOf(placement.after.owner, placement.after.id);
+		const after = placement.after;
+		// A host page is not part of this registry and cannot cycle with an owned page, so the bridge
+		// places it and the contract keeps the page in the end group.
+		if ("host" in after) {
+			anchors.set(key, END);
+			continue;
+		}
+		const target = pageKeyOf(after.owner, after.id);
 		if (!byKey.has(target)) {
 			issues.push({
 				page,
-				detail: `after ${pageReferenceText(placement.after)} is not a registered page, so this page landed at the end`,
+				detail: `after ${pageReferenceText(after)} is not a registered page, so this page landed at the end`,
 			});
 			anchors.set(key, END);
 			continue;
@@ -268,11 +277,17 @@ function pagePlan(): PagePlan {
 }
 
 function resolvedPage(page: StoredPage): ResolvedPage {
+	const placement = page.categoryPlacement;
+	const hostAnchor =
+		placement === undefined || placement === "end" || !("host" in placement.after)
+			? undefined
+			: placement.after.host;
 	return Object.freeze({
 		owner: page.owner,
 		id: page.id,
 		title: displayName(PAGE_TITLE_SURFACE, page.owner, page.title) ?? page.title,
 		...(page.order === undefined ? {} : { order: page.order }),
+		...(hostAnchor === undefined ? {} : { hostAnchor }),
 	});
 }
 
@@ -335,14 +350,24 @@ export function checkCategoryPlacement(value: unknown): CategoryPlacementCheck {
 		return { problem: `an object categoryPlacement carries exactly one field, \`after\`; ${CATEGORY_PLACEMENT_RULE}` };
 	}
 	const after = value["after"];
-	if (!isPageJoin(after)) {
-		return { problem: `after is ${describeValue(after)}; ${CATEGORY_PLACEMENT_RULE}` };
+	if (isPageJoin(after)) {
+		return { placement: Object.freeze({ after: Object.freeze({ owner: after.owner, id: after.id }) }) };
 	}
-	return { placement: Object.freeze({ after: Object.freeze({ owner: after.owner, id: after.id }) }) };
+	if (isHostPageAnchor(after)) {
+		return { placement: Object.freeze({ after: Object.freeze({ host: after.host }) }) };
+	}
+	return { problem: `after is ${describeValue(after)}; ${CATEGORY_PLACEMENT_RULE}` };
 }
 
 function isPageJoin(value: unknown): value is PageJoin {
 	return isRecord(value) && isText(value["owner"]) && isText(value["id"]);
+}
+
+/** A host anchor is exactly one non-empty `host` field: a page name, never an owned reference. */
+function isHostPageAnchor(value: unknown): value is HostPageAnchor {
+	if (!isRecord(value)) return false;
+	const keys = Object.keys(value);
+	return keys.length === 1 && keys[0] === "host" && isText(value["host"]);
 }
 
 /** `owner/id`, the way a person reads one page reference. */
