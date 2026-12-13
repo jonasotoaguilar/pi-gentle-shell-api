@@ -172,11 +172,26 @@ export interface PageJoin {
 }
 
 /**
- * Where a page sits among the pages. Absent means `"end"`, after every page that names no anchor.
- * The anchor is an owned reference for the same reason a join is: page titles are disambiguated, so
- * a title cannot address a page.
+ * A page the HOST builds, named by the title the host prints for it. This is the one anchor a plugin
+ * may write as a name, because a host page is the host's and has no `(owner, id)`.
  */
-export type CategoryPlacement = "end" | { readonly after: PageJoin };
+export interface HostPageAnchor {
+	readonly host: string;
+}
+
+/**
+ * The page a placement follows: an owned page by `(owner, id)` or a host page by its own name. The
+ * union keeps the two identities apart, so a host title can never be read as an owned reference.
+ */
+export type PageAnchor = PageJoin | HostPageAnchor;
+
+/**
+ * Where a page sits among the pages. Absent means `"end"`, after every page that names no anchor.
+ * An owned anchor is a reference for the same reason a join is: page titles are disambiguated, so a
+ * title cannot address an owned page. A host anchor names a page the host builds, which this package
+ * never owns; the bridge places the page right after that host page's rows when it builds the menu.
+ */
+export type CategoryPlacement = "end" | { readonly after: PageAnchor };
 
 /** What a plugin declares to define one page. The owner comes from the handle. */
 export interface PageInput {
@@ -193,6 +208,12 @@ export interface ResolvedPage {
 	readonly id: string;
 	readonly title: string;
 	readonly order?: number;
+	/**
+	 * The host page this page asked to follow. Present only for `after: { host }`; the bridge places the
+	 * page right after that host page's own rows, and falls back to the end when the host has no page
+	 * with this name.
+	 */
+	readonly hostAnchor?: string;
 }
 
 /** The handle's page surface. */

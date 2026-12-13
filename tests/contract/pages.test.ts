@@ -152,6 +152,47 @@ test("a malformed categoryPlacement is refused and ignored, and the page still e
 	assert.match(refused[0]?.detail ?? "", /after/, "the reason names the field and the shape it expected");
 });
 
+test("a page can be placed after a host page, and the anchor is carried on the resolved page", () => {
+	definePage("app", { id: "tools", title: "Tools", categoryPlacement: { after: { host: "Sections" } } });
+	const [page] = resolvePages();
+	assert.equal(page?.hostAnchor, "Sections", "the host anchor is resolved so the bridge can place the page");
+	assert.deepEqual(reportOf("app").refused, [], "the contract does not refuse a host page it cannot know");
+});
+
+test("a malformed host anchor is refused with the placement rule and the page still exists at the end", () => {
+	const malformed = [
+		{ after: { host: "" } },
+		{ after: { host: 3 } },
+		{ after: {} },
+		{ after: "Sections" },
+	];
+	malformed.forEach((placement, index) => {
+		definePage("app", {
+			id: `bad-${index}`,
+			title: `Bad ${index}`,
+			categoryPlacement: placement as unknown as CategoryPlacement,
+		});
+	});
+	assert.deepEqual(
+		refs(resolvePages()),
+		["app/bad-0", "app/bad-1", "app/bad-2", "app/bad-3"],
+		"one ignored field never costs the page",
+	);
+	const refused = reportOf("app").refused;
+	assert.deepEqual(
+		refused.map((entry) => [entry.code, entry.key]),
+		[
+			["invalid-category-placement", "bad-0"],
+			["invalid-category-placement", "bad-1"],
+			["invalid-category-placement", "bad-2"],
+			["invalid-category-placement", "bad-3"],
+		],
+	);
+	for (const entry of refused) {
+		assert.match(entry.detail, /host/, "the rule names the host form it accepts");
+	}
+});
+
 test("an anchored cycle falls back to the end and is reported, so no page is lost", () => {
 	definePage("app", { id: "a", title: "A", categoryPlacement: { after: { owner: "app", id: "b" } } });
 	definePage("app", { id: "b", title: "B", categoryPlacement: { after: { owner: "app", id: "a" } } });
