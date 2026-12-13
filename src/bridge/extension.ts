@@ -15,11 +15,15 @@
  *    (`lib/visual-customize-view.ts:387`). Arming it before the rail means the row side works even when
  *    the rail cannot be reached at all, and it is what makes "the rows are off" a single, reportable
  *    fact (`./arm.ts`).
- * 3. **the rail and its rendering** (`installSectionRail` + `armSidebar`). The rail contributor needs
- *    no `tui`, so it is registered before the tui hunt; the backend that intercepts the host's rail map
- *    needs a `tui`, and Pi hands one out in exactly one place — the component factory passed to
- *    `ctx.ui.setWidget` (`docs/extensions.md`). Nothing in step 4 depends on a `tui`; everything in
- *    step 4 is repaired by it, which is why the rail comes before them.
+ * 3. **the section visibility reader, then the rail and its rendering**
+ *    (`installSectionVisibilityOverride` + `installSectionRail` + `armSidebar`). The visibility reader
+ *    is installed FIRST because both the rail and the `Sections` rows ask whether a section is shown:
+ *    without it the contract's render only sees `defaultVisible`, so a section a user turned on in the
+ *    `Sections` page (which reads the store directly) would still be dropped from the rail. The rail
+ *    contributor needs no `tui`, so it is registered before the tui hunt; the backend that intercepts
+ *    the host's rail map needs a `tui`, and Pi hands one out in exactly one place — the component
+ *    factory passed to `ctx.ui.setWidget` (`docs/extensions.md`). Nothing in step 4 depends on a `tui`;
+ *    everything in step 4 is repaired by it, which is why the rail comes before them.
  * 4. **the design wirings** (`Sections` rows, card-style rows and switch, tool designs, message
  *    designs, and the ONE tool-renderer resolver). These are the rows a user sees and the resolvers
  *    that apply a design to a card, so they come after the two interception points they feed.
@@ -76,6 +80,7 @@ import {
 } from "./sidebar.ts";
 import { installToolDesignRows } from "./tool-design-rows.ts";
 import { installToolDesignResolver, installToolDesignSelectionStore } from "./tool-design-wiring.ts";
+import { installSectionVisibilityOverride } from "./visibility.ts";
 import type { ShellExtensionApi, ShellSessionContext, ShellUiSurface } from "./host-types.ts";
 
 /**
@@ -379,8 +384,11 @@ export default function shellApiExtension(pi: ShellExtensionApi): void {
 		// other seams and the notice names what is off.
 		const armed = armShellApi(ctx.ui);
 		reportCoexistence(armed, ctx.ui);
-		// 3. The rail contributor, then the tui hand-out that installs the rail backend and the card-style
-		// wrappers inside the factory.
+		// 3. The one visibility reader, before anything paints a section: the rail and the `Sections` rows
+		// both read it, and without it a section whose stored flag is on would still be dropped.
+		installSectionVisibilityOverride();
+		// Then the rail contributor, then the tui hand-out that installs the rail backend and the
+		// card-style wrappers inside the factory.
 		installSectionRail();
 		armSidebar(ctx.ui);
 		// 4. The row surfaces and the ONE resolver.
